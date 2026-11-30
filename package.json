@@ -1,0 +1,21 @@
+{
+  "name": "devmap",
+  "version": "0.1.0",
+  "description": "Universal token-saving architecture mind map, collision resolver, fix tracker, and code graph across coding agents.",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://github.com/Literally-davca/devmap",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Literally-davca/devmap.git"
+  },
+  "bin": {
+    "devmap": "./engine/cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

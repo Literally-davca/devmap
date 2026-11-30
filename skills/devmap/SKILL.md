@@ -1,0 +1,35 @@
+---
+name: devmap
+description: Core token-saving workflow for projects with .devmap/. Read project state via CLI queries, locate exact file:startLine-endLine ranges without scanning the whole codebase, implement approved work, and run zero-LLM sync/check. Use whenever .devmap/ exists or the user asks about project map, status, UI, or next task.
+---
+
+# DevMap Core
+
+Know **what** to do and **where** to edit while burning minimal tokens.
+
+## Strict Token-Diet Rules
+1. **Never read `.devmap/code-graph.json` or `.devmap/graph.json` directly.** Always query via `devmap` CLI (or `devmap_*` MCP tools).
+2. **Start every session with `devmap status`** (~200–400 tokens). Read `NEEDS_AGENT_RECHECK`, `OPEN_BLOCKERS`, `IN_PROGRESS`, `APPROVED_NEXT`, `FUNCTIONAL_OK`, and `OPEN_FIXES`.
+3. **Never grep or read full files first.** Run `devmap context <id>` or `devmap find <query>` to get exact `file:StartLine-EndLine` spans, then read only those line ranges.
+4. **Respect hard locks.** Never code a node linked to an open `blocker` collision. If a collision is `custom_proposal`, re-check it against `devmap impact` before proceeding.
+
+## Coding Loop
+1. Run `devmap status`.
+2. Pick the highest-priority `APPROVED_NEXT` / `IN_PROGRESS` node (or handle `NEEDS_AGENT_RECHECK` first).
+3. Run `devmap context <id>`. If `zone` is `public` or `hybrid` boundary, read `references/security-public.md`.
+4. Read only the reported `StartLine-EndLine` ranges.
+5. Implement + run project tests.
+6. Update the node to `review` with implemented symbol refs:
+   `devmap set-status <id> review --implemented "src/file.ts#fn"`
+7. Finish with `devmap sync && devmap check`.
+
+## Interactive Mind Map UI
+- Launch with `devmap open` (or tell the user to double-click `.devmap/open.cmd` / `.devmap/open.command`).
+- User decisions in the UI write straight to `.devmap/*.md` and are picked up by your next `devmap status`.
+
+## Related Skills (Load Only When Needed)
+- New project / security profile / concept: `devmap-concept`
+- New feature / collisions / solution options: `devmap-plan`
+- Bugs / regressions / `fixes/` branch: `devmap-fix`
+- Design direction / `functional_ok` UI polish: `devmap-design`
+- Install / update DevMap from GitHub: `devmap-install`

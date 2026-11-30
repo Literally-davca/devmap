@@ -1,0 +1,592 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import {
+  createNodeFile,
+  decideCollision,
+  initProject,
+  runChecks,
+  syncGraph,
+  updateNodeFile
+} from '../engine/graph.mjs';
+import {
+  parseFrontmatter,
+  stringifyFrontmatter,
+  validateNodeId
+} from '../engine/markdown.mjs';
+import { queryContext, queryFind, queryHistory, queryImpact, queryStatus } from '../engine/queries.mjs';
+import { scanCodebase } from '../engine/scanner.mjs';
+import { startServer } from '../engine/server.mjs';
+import {
+  compareSemver,
+  fetchLatestRelease,
+  installOrUpdate,
+  normalizeRepoSpec
+} from '../engine/updater.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, '..');
+const CLI_PATH = path.join(REPO_ROOT, 'engine', 'cli.mjs');
+const MCP_PATH = path.join(REPO_ROOT, 'engine', 'mcp-server.mjs');
+
+function makeTempDir(prefix = 'devmap-test-') {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+test('markdown frontmatter round-trip with Czech UTF-8 and collision options', () => {
+  const input = {
+    id: 'col-auth-boundary',
+    type: 'collision',
+    title: 'Kolize: veřejný endpoint volá interní účetnictví',
+    summary: 'Příliš přímé napojení mezi public a internal vrstvou.',
+    status: 'open',
+    zone: 'public',
+    severity: 'blocker',
+    collision_type: 'security',
+    affects: ['feat-checkout', 'mod-billing'],
+    options: [
+      {
+        id: 'A',
+        label: 'Přidat validační bránu s auth tokenem',
+        summary: 'Oddělí public vstup přes guard: true middleware.',
+        pros: ['Bezpečné', 'Jasná hranice'],
+        cons: ['Nutná drobná úprava'],
+        recommended: true
+      },
+      {
+        id: 'B',
+        label: 'Asynchronní fronta bez přímého volání',
+        summary: 'Public endpoint jen zapíše událost.',
+        pros: ['Odolné proti špičkám'],
+        cons: ['Složitější stav'],
+        recommended: false
+      }
+    ]
+  };
+  const body = '## Detaily\nČeská diakritika: Příliš žluťoučký kůň úpěl ďábelské ódy.\n';
+  const serialized = stringifyFrontmatter(input, body);
+  const parsed = parseFrontmatter(serialized);
+
+  assert.equal(parsed.data.id, input.id);
+  assert.equal(parsed.data.title, input.title);
+  assert.equal(parsed.data.options.length, 2);
+  assert.equal(parsed.data.options[0].recommended, true);
+  assert.deepEqual(parsed.data.options[0].pros, ['Bezpečné', 'Jasná hranice']);
+  assert.ok(parsed.body.includes('Příliš žluťoučký kůň'));
+
+  assert.throws(() => validateNodeId('../secret'), /Invalid node id/);
+  assert.throws(() => validateNodeId('bad id'), /Invalid node id/);
+  assert.equal(validateNodeId('feat-ok_1'), 'feat-ok_1');
+});
+
+test('incremental code scanner parses TS, Astro, SQL, Python, Go and call graph', () => {
+  const dir = makeTempDir();
+  try {
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'db'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'py'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'go'), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(dir, 'src', 'db.ts'),
+      `export function fetchSecretUser(id: string) {\n  return { id };\n}\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'src', 'api.ts'),
+      `import { fetchSecretUser } from './db';\n\nexport const handleLogin = async (req: any): Promise<any> => {\n  return fetchSecretUser(req.id);\n};\n\napp.post('/login', (req, res) => {\n  return handleLogin(req);\n});\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'src', 'Page.astro'),
+      `---\nimport { handleLogin } from './api';\nconst title = 'Hi';\n---\n<h1>{title}</h1>\n<script>\nfunction initClient() {\n  console.log('ready');\n}\n</script>\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'db', 'schema.sql'),
+      `CREATE TABLE users (\n  id uuid PRIMARY KEY\n);\n\nCREATE FUNCTION get_user(uid uuid) RETURNS void AS $$\nBEGIN\n  PERFORM * FROM users WHERE id = uid;\nEND;\n$$ LANGUAGE plpgsql;\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'py', 'worker.py'),
+      `@app.get('/health')\ndef health_check():\n    return {'ok': True}\n\nclass JobRunner:\n    def run(self):\n        return True\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'go', 'main.go'),
+      `package main\n\nfunc ServeTraffic() {\n\tprintln("ok")\n}\n`,
+      'utf8'
+    );
+
+    fs.mkdirSync(path.join(dir, '.devmap'), { recursive: true });
+    const cg1 = scanCodebase(dir);
+    assert.ok(cg1.symbols['src/db.ts#fetchSecretUser']);
+    assert.ok(cg1.symbols['src/api.ts#handleLogin']);
+    assert.ok(cg1.symbols['src/api.ts#POST /login']);
+    assert.equal(cg1.symbols['src/api.ts#POST /login'].kind, 'endpoint');
+    assert.ok(cg1.symbols['src/api.ts#handleLogin'].calls.includes('src/db.ts#fetchSecretUser'));
+    assert.ok(cg1.symbols['src/db.ts#fetchSecretUser'].calledBy.includes('src/api.ts#handleLogin'));
+    assert.ok(cg1.symbols['src/Page.astro#initClient']);
+    assert.equal(cg1.symbols['db/schema.sql#users'].kind, 'table');
+    assert.equal(cg1.symbols['db/schema.sql#get_user'].kind, 'function');
+    assert.equal(cg1.symbols['py/worker.py#GET /health'].kind, 'endpoint');
+    assert.ok(cg1.symbols['go/main.go#ServeTraffic']);
+
+    // Incremental second scan should hit cache for all 6 files
+    const cg2 = scanCodebase(dir);
+    assert.equal(cg2.stats.cacheHits, 6);
+    assert.equal(cg2.stats.parsedCount, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('graph checks catch blocker locks, public->internal zone leaks, broken refs, and archive done fixes', () => {
+  const dir = makeTempDir();
+  try {
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'src', 'internal.ts'),
+      `export function readSecrets() {\n  return 'secret';\n}\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'src', 'publicApi.ts'),
+      `import { readSecrets } from './internal';\nexport function publicEndpoint() {\n  return readSecrets();\n}\n`,
+      'utf8'
+    );
+
+    initProject(dir, { name: 'SecApp', profile: 'hybrid', languages: ['cs', 'en'] }, path.join(REPO_ROOT, 'engine'));
+
+    // Public .gitignore auto-update check for hybrid default
+    assert.ok(fs.readFileSync(path.join(dir, '.gitignore'), 'utf8').includes('.devmap/'));
+
+    createNodeFile(dir, {
+      type: 'module',
+      id: 'mod-internal',
+      title: 'Interní jádro',
+      summary: 'Interní databázové operace.',
+      zone: 'internal',
+      code_refs: ['src/internal.ts#readSecrets']
+    });
+
+    createNodeFile(dir, {
+      type: 'feature',
+      id: 'feat-public-feed',
+      title: 'Veřejný feed',
+      summary: 'Zobrazuje data bez loginu.',
+      status: 'in_progress',
+      zone: 'public',
+      links: ['mod-internal'],
+      code_refs: ['src/publicApi.ts#publicEndpoint', 'src/missing.ts#nope']
+    });
+
+    createNodeFile(dir, {
+      type: 'collision',
+      id: 'col-feed-leak',
+      title: 'Veřejný feed sahá do interního jádra',
+      summary: 'Blokující bezpečnostní kolize.',
+      severity: 'blocker',
+      collision_type: 'security',
+      affects: ['feat-public-feed'],
+      options: [
+        { id: 'A', label: 'Whitelist DTO', summary: 'Přidat guard', recommended: true }
+      ]
+    });
+
+    createNodeFile(dir, {
+      type: 'fix',
+      id: 'fix-old-bug',
+      title: 'Opravený starý bug',
+      summary: 'Vyřešená oprava.',
+      status: 'done',
+      done_note: 'Ověřeno na produkci'
+    });
+
+    createNodeFile(dir, {
+      type: 'feature',
+      id: 'feat-ui-card',
+      title: 'Karta přehledu',
+      summary: 'Funguje, ale chce doladit layout.',
+      status: 'functional_ok',
+      polish_note: 'Zvětšit padding na mobilu'
+    });
+
+    const checks = runChecks(dir);
+    assert.equal(checks.ok, false);
+    const codes = checks.issues.map((i) => i.code);
+    assert.ok(codes.includes('BLOCKER_LOCK'));
+    assert.ok(codes.includes('ZONE_VIOLATION'));
+    assert.ok(codes.includes('ZONE_CODE_VIOLATION'));
+    assert.ok(codes.includes('BROKEN_CODE_REF'));
+    assert.ok(codes.includes('I18N_UNCHECKED'));
+
+    const graph = syncGraph(dir);
+    const archivedFix = graph.nodes.find((n) => n.id === 'fix-old-bug');
+    assert.equal(archivedFix.archived, true);
+
+    const statusRes = queryStatus(dir);
+    assert.ok(statusRes.text.length < 2500);
+    assert.ok(!statusRes.text.includes('fix-old-bug')); // archived fix hidden from active status
+    assert.ok(statusRes.text.includes('FUNCTIONAL_OK'));
+    assert.ok(statusRes.text.includes('Zvětšit padding na mobilu'));
+
+    const hist = queryHistory(dir, 'Ověřeno');
+    assert.equal(hist.data.length, 1);
+
+    const imp = queryImpact(dir, 'src/internal.ts#readSecrets');
+    assert.ok(imp.data.touchedSymbols.includes('src/publicApi.ts#publicEndpoint'));
+    assert.ok(imp.text.includes('ALERT: Crosses public <-> internal zone boundary!'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('CLI commands work end-to-end with compact output', () => {
+  const dir = makeTempDir();
+  try {
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'src', 'calc.ts'),
+      `export function sumTotal(a: number, b: number) {\n  return a + b;\n}\n`,
+      'utf8'
+    );
+
+    const initOut = execFileSync('node', [CLI_PATH, 'init', '--name', 'CliProj', '--profile', 'private', '--root', dir], {
+      encoding: 'utf8'
+    });
+    assert.ok(initOut.includes('Initialized .devmap/'));
+
+    execFileSync(
+      'node',
+      [
+        CLI_PATH,
+        'add',
+        'feature',
+        'feat-sum',
+        '--title',
+        'Součet košíku',
+        '--summary',
+        'Sečte položky v košíku',
+        '--refs',
+        'src/calc.ts#sumTotal',
+        '--root',
+        dir
+      ],
+      { encoding: 'utf8' }
+    );
+
+    execFileSync(
+      'node',
+      [CLI_PATH, 'set-status', 'feat-sum', 'done', '--note', 'Testy prošly', '--root', dir],
+      { encoding: 'utf8' }
+    );
+
+    const ctxOut = execFileSync('node', [CLI_PATH, 'context', 'feat-sum', '--root', dir], {
+      encoding: 'utf8'
+    });
+    assert.ok(ctxOut.includes('src/calc.ts:1-3'));
+    assert.ok(ctxOut.includes('DONE_NOTE: Testy prošly'));
+
+    const findOut = execFileSync('node', [CLI_PATH, 'find', 'sumTotal', '--root', dir], {
+      encoding: 'utf8'
+    });
+    assert.ok(findOut.includes('src/calc.ts:L1-L3'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('HTTP server API reads, creates, edits, decides collisions, and rejects traversal', async () => {
+  const dir = makeTempDir();
+  let srv;
+  try {
+    initProject(dir, { name: 'SrvProj', profile: 'hybrid' }, path.join(REPO_ROOT, 'engine'));
+    createNodeFile(dir, {
+      type: 'collision',
+      id: 'col-one',
+      title: 'Test kolize',
+      summary: 'Rozhodni variantu.',
+      options: [{ id: 'A', label: 'Varianta A', summary: 'Doporučená', recommended: true }]
+    });
+
+    srv = await startServer(dir, { port: 0 });
+    const stateRes = await fetch(`${srv.url}/api/state`);
+    assert.equal(stateRes.status, 200);
+    const stateJson = await stateRes.json();
+    assert.equal(stateJson.project.name, 'SrvProj');
+
+    // Create node via UI API
+    const postRes = await fetch(`${srv.url}/api/node`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'feature',
+        id: 'feat-ui-added',
+        title: 'Ručně přidaný nápad',
+        summary: 'Přidáno z prohlížeče'
+      })
+    });
+    assert.equal(postRes.status, 201);
+    assert.ok(fs.existsSync(path.join(dir, '.devmap', 'features', 'feat-ui-added.md')));
+
+    // Submit custom solution to collision
+    const decRes = await fetch(`${srv.url}/api/collision/col-one/decide`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ custom_solution: 'Použít Redis cache s TTL 60s' })
+    });
+    assert.equal(decRes.status, 200);
+    const decJson = await decRes.json();
+    assert.equal(decJson.node.status, 'custom_proposal');
+
+    // Update node to functional_ok with note
+    const putRes = await fetch(`${srv.url}/api/node/feat-ui-added`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'functional_ok', note: 'Zmenšit nadpis' })
+    });
+    assert.equal(putRes.status, 200);
+    const putJson = await putRes.json();
+    assert.equal(putJson.node.status, 'functional_ok');
+    assert.equal(putJson.node.polish_note, 'Zmenšit nadpis');
+
+    // Path traversal / invalid ID check
+    const badRes = await fetch(`${srv.url}/api/node/..%2Fsecret`);
+    assert.equal(badRes.status, 400);
+  } finally {
+    if (srv) await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('MCP stdio server responds to initialize, tools/list, and tools/call', async () => {
+  const dir = makeTempDir();
+  try {
+    initProject(dir, { name: 'McpProj', profile: 'private' }, path.join(REPO_ROOT, 'engine'));
+
+    const child = spawn('node', [MCP_PATH], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const responses = [];
+    let outBuf = '';
+
+    child.stdout.on('data', (chunk) => {
+      outBuf += chunk.toString('utf8');
+      const lines = outBuf.split('\n');
+      outBuf = lines.pop() || '';
+      for (const l of lines) {
+        if (l.trim()) responses.push(JSON.parse(l));
+      }
+    });
+
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) + '\n');
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) + '\n');
+    child.stdin.write(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'devmap_status', arguments: { root: dir } }
+      }) + '\n'
+    );
+
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('MCP timeout')), 4000);
+      const check = setInterval(() => {
+        if (responses.length >= 3) {
+          clearTimeout(timer);
+          clearInterval(check);
+          resolve();
+        }
+      }, 30);
+    });
+
+    child.kill();
+
+    assert.equal(responses[0].result.serverInfo.name, 'devmap');
+    assert.ok(responses[1].result.tools.some((t) => t.name === 'devmap_status'));
+    assert.ok(responses[2].result.content[0].text.includes('PROJECT: McpProj'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('updater compareSemver and normalizeRepoSpec validate inputs', () => {
+  assert.equal(compareSemver('0.1.0', '0.2.0'), -1);
+  assert.equal(compareSemver('v1.2.3', '1.2.3'), 0);
+  assert.equal(compareSemver('1.0.0', '1.0.0-beta.1'), 1);
+  assert.equal(compareSemver('2.0.0', '1.9.9'), 1);
+
+  assert.equal(normalizeRepoSpec('acme/devmap').slug, 'acme/devmap');
+  assert.equal(normalizeRepoSpec('https://github.com/acme/devmap.git').httpsUrl, 'https://github.com/acme/devmap.git');
+  assert.equal(normalizeRepoSpec('git@github.com:acme/devmap.git').slug, 'acme/devmap');
+  assert.throws(() => normalizeRepoSpec('../evil/repo'), /Invalid GitHub repository/);
+  assert.throws(() => normalizeRepoSpec('not-a-slug'), /Invalid GitHub repository/);
+});
+
+test('updater fetchLatestRelease supports release 200 and tag/branch 404 fallbacks', async () => {
+  let mode = 'release';
+  const srv = http.createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    if (req.url.endsWith('/releases/latest')) {
+      if (mode === 'release') {
+        res.writeHead(200);
+        res.end(JSON.stringify({ tag_name: 'v0.3.0', body: 'Added feature X', html_url: 'https://github.com/acme/devmap/releases/v0.3.0' }));
+        return;
+      }
+      res.writeHead(404);
+      res.end('{}');
+      return;
+    }
+    if (req.url.includes('/tags')) {
+      res.writeHead(200);
+      if (mode === 'tag') {
+        res.end(JSON.stringify([{ name: 'v0.2.5' }]));
+        return;
+      }
+      res.end('[]');
+      return;
+    }
+    if (req.url.endsWith('/contents/package.json')) {
+      res.writeHead(200);
+      const content = Buffer.from(JSON.stringify({ version: '0.4.0' }), 'utf8').toString('base64');
+      res.end(JSON.stringify({ content }));
+      return;
+    }
+    res.writeHead(404);
+    res.end('{}');
+  });
+
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const apiBase = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const r1 = await fetchLatestRelease('acme/devmap', { apiBase });
+    assert.equal(r1.source, 'release');
+    assert.equal(r1.version, '0.3.0');
+
+    mode = 'tag';
+    const r2 = await fetchLatestRelease('acme/devmap', { apiBase });
+    assert.equal(r2.source, 'tag');
+    assert.equal(r2.version, '0.2.5');
+
+    mode = 'branch';
+    const r3 = await fetchLatestRelease('acme/devmap', { apiBase });
+    assert.equal(r3.source, 'branch');
+    assert.equal(r3.version, '0.4.0');
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
+});
+
+test('updater installOrUpdate clones, detects dirty trees, and upgrades across Git release tags', async () => {
+  const root = makeTempDir('devmap-upd-');
+  const bareRepo = path.join(root, 'remote.git');
+  const workRepo = path.join(root, 'work');
+  const fakeHome = path.join(root, 'home');
+  const installDir = path.join(fakeHome, '.devmap', 'src');
+  let latestTag = 'v0.1.0';
+
+  const srv = http.createServer((req, res) => {
+    if (req.url.endsWith('/releases/latest')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ tag_name: latestTag, body: `Release ${latestTag}` }));
+      return;
+    }
+    res.writeHead(404);
+    res.end('{}');
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const apiBase = `http://127.0.0.1:${srv.address().port}`;
+
+  try {
+    execFileSync('git', ['init', '--bare', bareRepo], { stdio: 'ignore' });
+    execFileSync('git', ['clone', bareRepo, workRepo], { stdio: 'ignore' });
+    execFileSync('git', ['-C', workRepo, 'config', 'user.email', 'test@example.com']);
+    execFileSync('git', ['-C', workRepo, 'config', 'user.name', 'Tester']);
+
+    fs.mkdirSync(path.join(workRepo, 'engine'), { recursive: true });
+    fs.writeFileSync(path.join(workRepo, 'engine', 'cli.mjs'), '// v0.1.0\n', 'utf8');
+    fs.writeFileSync(path.join(workRepo, 'package.json'), JSON.stringify({ name: 'devmap', version: '0.1.0' }), 'utf8');
+    execFileSync('git', ['-C', workRepo, 'add', '.']);
+    execFileSync('git', ['-C', workRepo, 'commit', '-m', 'v0.1.0'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', workRepo, 'tag', 'v0.1.0']);
+    execFileSync('git', ['-C', workRepo, 'push', 'origin', 'HEAD', '--tags'], { stdio: 'ignore' });
+
+    // 1. Fresh install
+    const res1 = await installOrUpdate({
+      repo: 'acme/devmap',
+      installDir,
+      homeDir: fakeHome,
+      apiBase,
+      gitUrlOverride: bareRepo,
+      skipInstallScript: true
+    });
+    assert.equal(res1.action, 'installed');
+    assert.equal(res1.version, '0.1.0');
+
+    // 2. Up to date check
+    const res2 = await installOrUpdate({
+      repo: 'acme/devmap',
+      installDir,
+      homeDir: fakeHome,
+      apiBase,
+      skipInstallScript: true
+    });
+    assert.equal(res2.action, 'up_to_date');
+
+    // Publish v0.2.0 to remote
+    fs.writeFileSync(path.join(workRepo, 'package.json'), JSON.stringify({ name: 'devmap', version: '0.2.0' }), 'utf8');
+    execFileSync('git', ['-C', workRepo, 'add', '.']);
+    execFileSync('git', ['-C', workRepo, 'commit', '-m', 'v0.2.0'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', workRepo, 'tag', 'v0.2.0']);
+    execFileSync('git', ['-C', workRepo, 'push', 'origin', 'HEAD', '--tags'], { stdio: 'ignore' });
+    latestTag = 'v0.2.0';
+
+    // 3. Check-only detects update
+    const chk = await installOrUpdate({
+      repo: 'acme/devmap',
+      installDir,
+      homeDir: fakeHome,
+      apiBase,
+      checkOnly: true
+    });
+    assert.equal(chk.action, 'check');
+    assert.equal(chk.updateAvailable, true);
+    assert.equal(chk.latestVersion, '0.2.0');
+
+    // 4. Dirty tree protection
+    fs.writeFileSync(path.join(installDir, 'local-edit.txt'), 'dirty', 'utf8');
+    await assert.rejects(
+      () =>
+        installOrUpdate({
+          repo: 'acme/devmap',
+          installDir,
+          homeDir: fakeHome,
+          apiBase,
+          skipInstallScript: true
+        }),
+      /Dirty working tree/
+    );
+    fs.unlinkSync(path.join(installDir, 'local-edit.txt'));
+
+    // 5. Clean update to v0.2.0
+    const upd = await installOrUpdate({
+      repo: 'acme/devmap',
+      installDir,
+      homeDir: fakeHome,
+      apiBase,
+      skipInstallScript: true
+    });
+    assert.equal(upd.action, 'updated');
+    assert.equal(upd.fromVersion, '0.1.0');
+    assert.equal(upd.toVersion, '0.2.0');
+  } finally {
+    await new Promise((r) => srv.close(r));
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

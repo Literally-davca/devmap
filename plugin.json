@@ -1,0 +1,14 @@
+{
+  "name": "devmap",
+  "displayName": "DevMap",
+  "version": "0.1.0",
+  "description": "Universal token-saving architecture mind map, collision resolver, fix tracker, and code graph across coding agents.",
+  "logo": "assets/logo.svg",
+  "homepage": "https://github.com/Literally-davca/devmap",
+  "repository": "https://github.com/Literally-davca/devmap",
+  "suggestedPrompts": [
+    "Initialize .devmap/ in this project and scan the codebase",
+    "Plan a new feature in .devmap/, detect collisions, and propose options",
+    "Open the interactive DevMap mind map UI for this project"
+  ]
+}

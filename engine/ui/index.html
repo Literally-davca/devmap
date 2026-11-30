@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="cs" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DevMap — Mind Mapa &amp; Graphify</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <strong id="projectName">DevMap</strong>
+        <span id="profileBadge" class="badge badge-zone">HYBRID</span>
+      </div>
+      <div class="view-switch" role="tablist">
+        <button id="btnViewMindmap" class="tab-btn active" data-i18n="viewMindmap">Mind Mapa</button>
+        <button id="btnViewGraphify" class="tab-btn" data-i18n="viewGraphify">Síť kódu (Graphify)</button>
+      </div>
+    </div>
+
+    <div class="topbar-center">
+      <div class="progress-wrap" id="progressWrap" title="Progress">
+        <div class="progress-bar">
+          <div id="progDone" class="prog-seg prog-done" style="width:0%"></div>
+          <div id="progPolish" class="prog-seg prog-polish" style="width:0%"></div>
+          <div id="progReview" class="prog-seg prog-review" style="width:0%"></div>
+          <div id="progActive" class="prog-seg prog-active" style="width:0%"></div>
+        </div>
+        <span id="progressText" class="progress-text">0%</span>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <button id="btnAddNode" class="btn btn-primary" data-i18n="addBtn">+ Přidat</button>
+      <button id="btnRescan" class="btn btn-secondary" data-i18n="rescanBtn">Rescan kódu</button>
+      <button id="btnLang" class="btn btn-ghost" title="CZ / EN">CZ</button>
+      <button id="btnTheme" class="btn btn-ghost" title="Theme">☀︎/☾</button>
+      <span id="liveBadge" class="live-badge" title="Live SSE">● LIVE</span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="sidebar">
+      <div class="sidebar-block">
+        <input id="searchInput" class="input" type="search" placeholder="Hledat uzel, funkci, soubor..." />
+        <div class="filter-row">
+          <select id="filterBranch" class="select">
+            <option value="all" data-i18n="allBranches">Všechny větve</option>
+            <option value="concept">Koncept</option>
+            <option value="design">Design</option>
+            <option value="module">Moduly</option>
+            <option value="feature">Features</option>
+            <option value="fix">Opravy</option>
+            <option value="collision">Kolize</option>
+          </select>
+          <select id="filterZone" class="select">
+            <option value="all" data-i18n="allZones">Všechny zóny</option>
+            <option value="public">public</option>
+            <option value="auth">auth</option>
+            <option value="internal">internal</option>
+          </select>
+        </div>
+        <label class="checkbox-line">
+          <input type="checkbox" id="chkShowArchived" />
+          <span data-i18n="showArchived">Zobrazit archiv opravených (done)</span>
+        </label>
+        <label class="checkbox-line">
+          <input type="checkbox" id="chkExpandCode" />
+          <span data-i18n="expandCode">Rozbalit kódové funkce v mapě</span>
+        </label>
+      </div>
+
+      <section class="sidebar-section">
+        <div class="section-head">
+          <span data-i18n="collisionsQueue">Kolize k rozhodnutí</span>
+          <span id="collisionCount" class="pill pill-danger">0</span>
+        </div>
+        <div id="collisionList" class="list-stack"></div>
+      </section>
+
+      <section class="sidebar-section">
+        <div class="section-head">
+          <span data-i18n="reviewQueue">Ke kontrole &amp; Ladění designu</span>
+          <span id="reviewCount" class="pill pill-info">0</span>
+        </div>
+        <div id="reviewList" class="list-stack"></div>
+      </section>
+
+      <section class="sidebar-section">
+        <div class="section-head">
+          <span data-i18n="checksHead">Kontroly projektu</span>
+          <span id="checksCount" class="pill">0</span>
+        </div>
+        <div id="checksList" class="list-stack"></div>
+      </section>
+    </aside>
+
+    <section class="canvas-stage">
+      <div class="canvas-toolbar">
+        <button id="btnZoomIn" class="btn btn-sm">+</button>
+        <button id="btnZoomOut" class="btn btn-sm">−</button>
+        <button id="btnFit" class="btn btn-sm" data-i18n="fitView">Vycentrovat</button>
+        <span id="canvasHint" class="canvas-hint"></span>
+      </div>
+      <svg id="graphSvg" class="graph-svg" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrowLink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--edge-link)" />
+          </marker>
+          <marker id="arrowDanger" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--danger)" />
+          </marker>
+        </defs>
+        <g id="viewport">
+          <g id="edgesLayer"></g>
+          <g id="nodesLayer"></g>
+        </g>
+      </svg>
+    </section>
+
+    <aside class="detail-panel" id="detailPanel">
+      <div id="detailEmpty" class="detail-empty">
+        <p data-i18n="selectPrompt">Klikni na libovolný uzel v mapě nebo v levém panelu.</p>
+      </div>
+      <div id="detailBody" class="detail-body hidden"></div>
+    </aside>
+  </main>
+
+  <div id="addModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modalTitle" data-i18n="newNodeTitle">Nový uzel v .devmap/</h3>
+        <button id="btnCloseModal" class="btn btn-ghost">✕</button>
+      </div>
+      <form id="addNodeForm" class="form-grid">
+        <label>
+          <span data-i18n="fieldType">Typ</span>
+          <select name="type" id="addType" class="select">
+            <option value="feature">Feature / Nápad</option>
+            <option value="fix">Oprava (Fix)</option>
+            <option value="module">Modul / Služba</option>
+            <option value="collision">Kolize</option>
+            <option value="design">Design směr</option>
+          </select>
+        </label>
+        <label>
+          <span data-i18n="fieldId">ID (kebab-case, volitelné)</span>
+          <input name="id" id="addId" class="input" placeholder="napr. feat-oauth-login" />
+        </label>
+        <label>
+          <span data-i18n="fieldTitle">Název</span>
+          <input name="title" id="addTitle" class="input" required placeholder="Krátký název" />
+        </label>
+        <label>
+          <span data-i18n="fieldSummary">1-řádkové shrnutí (pro agenta)</span>
+          <input name="summary" id="addSummary" class="input" required placeholder="Co přesně a proč" />
+        </label>
+        <div class="form-row-2">
+          <label>
+            <span data-i18n="fieldZone">Bezpečnostní zóna</span>
+            <select name="zone" id="addZone" class="select">
+              <option value="public">public</option>
+              <option value="auth" selected>auth</option>
+              <option value="internal">internal</option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="fieldStatus">Stav</span>
+            <select name="status" id="addStatus" class="select">
+              <option value="idea">idea</option>
+              <option value="planned">planned</option>
+              <option value="approved">approved</option>
+            </select>
+          </label>
+        </div>
+        <label>
+          <span data-i18n="fieldLinks">Propojené uzly (ID oddělená čárkou)</span>
+          <input name="links" id="addLinks" class="input" placeholder="mod-auth, feat-profile" />
+        </label>
+        <label>
+          <span data-i18n="fieldRefs">Odkazy na kód (soubor#funkce, čárkou)</span>
+          <input name="code_refs" id="addRefs" class="input" placeholder="src/auth.ts#login" />
+        </label>
+        <label>
+          <span data-i18n="fieldBody">Markdown detail</span>
+          <textarea name="body" id="addBody" class="textarea" rows="4" placeholder="Poznámky, edge stavy, zadání..."></textarea>
+        </label>
+        <div class="modal-actions">
+          <button type="button" id="btnCancelModal" class="btn btn-ghost" data-i18n="cancel">Zrušit</button>
+          <button type="submit" class="btn btn-primary" data-i18n="create">Vytvořit</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
