@@ -9,8 +9,8 @@ Know **what** to do and **where** to edit while burning minimal tokens.
 
 ## Strict Token-Diet Rules
 1. **Never read `.devmap/code-graph.json` or `.devmap/graph.json` directly.** Always query via `devmap` CLI (or `devmap_*` MCP tools).
-2. **Start every session with `devmap status`** (~200–400 tokens). Read `NEEDS_AGENT_RECHECK`, `OPEN_BLOCKERS`, `IN_PROGRESS`, `APPROVED_NEXT`, `FUNCTIONAL_OK`, and `OPEN_FIXES`.
-3. **Never grep or read full files first.** Run `devmap context <id>` or `devmap find <query>` to get exact `file:StartLine-EndLine` spans, then read only those line ranges.
+2. **Start every session with `devmap status`** (~200–400 tokens). Read `NEEDS_AGENT_RECHECK`, `OPEN_BLOCKERS`, `IN_PROGRESS`, `APPROVED_NEXT`, `FUNCTIONAL_OK`, and `OPEN_FIXES`. Write `.devmap/*.md` text in the project's `devmap_lang` (default `en`).
+3. **Never grep or read full files first.** Run `devmap context <id>`, `devmap find <query>`, or `devmap blueprint` to get exact `file:StartLine-EndLine` spans, then read only those line ranges.
 4. **Respect hard locks.** Never code a node linked to an open `blocker` collision. If a collision is `custom_proposal`, re-check it against `devmap impact` before proceeding.
 
 ## Coding Loop
@@ -28,7 +28,8 @@ Know **what** to do and **where** to edit while burning minimal tokens.
 - User decisions in the UI write straight to `.devmap/*.md` and are picked up by your next `devmap status`.
 
 ## Related Skills (Load Only When Needed)
-- New project / security profile / concept: `devmap-concept`
+- New project / exposure & license / concept: `devmap-concept`
+- Map or remap existing / external codebase: `devmap-map`
 - New feature / collisions / solution options: `devmap-plan`
 - Bugs / regressions / `fixes/` branch: `devmap-fix`
 - Design direction / `functional_ok` UI polish: `devmap-design`

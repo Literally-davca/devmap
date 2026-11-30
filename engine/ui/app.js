@@ -1,11 +1,89 @@
 (() => {
   const I18N = {
+    en: {
+      viewTreeH: 'Tree ↔',
+      viewTreeV: 'Tree ↕',
+      viewRadial: 'Radial',
+      viewZones: 'Zones',
+      viewKanban: 'Kanban',
+      viewGraphify: 'Graphify',
+      panelOverview: 'Overview',
+      addBtn: '+ Add',
+      rescanBtn: 'Rescan',
+      allBranches: 'All branches',
+      branchConcept: 'Concept',
+      branchDesign: 'Design',
+      branchModules: 'Modules',
+      branchFeatures: 'Features',
+      branchFixes: 'Fixes',
+      branchCollisions: 'Collisions',
+      allZones: 'All zones',
+      showArchived: 'Show archived done fixes',
+      expandCode: 'Expand code symbols in map',
+      collisionsQueue: 'Collisions to Decide',
+      reviewQueue: 'Review & Design Polish',
+      checksHead: 'Project Checks',
+      fitView: 'Center',
+      selectPrompt: 'Click any node on the map or in the left sidebar.',
+      newNodeTitle: 'New Node in .devmap/',
+      fieldType: 'Type',
+      fieldId: 'ID (kebab-case, optional)',
+      fieldTitle: 'Title',
+      fieldSummary: '1-line summary (for agent)',
+      fieldZone: 'Security zone',
+      fieldStatus: 'Status',
+      fieldLinks: 'Linked nodes (comma-separated IDs)',
+      fieldRefs: 'Code refs (file#symbol, comma-separated)',
+      fieldBody: 'Markdown detail',
+      cancel: 'Cancel',
+      create: 'Create',
+      hintTouchpad: '2-finger = pan · Pinch / Ctrl+wheel = zoom to cursor',
+      hintMouse: 'Wheel = zoom to cursor · Drag = pan',
+      hintGraphify: 'Click node to highlight 1–2 hop impact radius',
+      hintKanban: 'Click card to edit · Click background to close detail',
+      approveSolution: 'Approve Option',
+      recommended: 'Recommended',
+      customProposalTitle: 'Custom solution (agent will re-check for collisions)',
+      submitCustom: 'Submit Custom Solution',
+      reviewActions: 'Review Decision',
+      notePlaceholder: 'Optional note (design polish feedback or verification note)...',
+      markDone: 'Approve (Done)',
+      markFunctionalOk: 'Functional OK — Polish Design',
+      returnProgress: 'Return to In Progress',
+      createFix: 'Create Fix',
+      markRejected: 'Reject',
+      saveNode: 'Save changes to .md',
+      savedToast: 'Saved to .devmap/',
+      rescannedToast: 'Code rescanned',
+      noItems: 'Nothing waiting here.',
+      unsavedMsg: 'Unsaved changes',
+      saveShort: 'Save',
+      discardShort: 'Discard',
+      stDone: 'Done',
+      stPolish: 'Functional OK (Design)',
+      stReview: 'Review',
+      stActive: 'In Progress',
+      stApproved: 'Approved',
+      stBlocked: 'Blocked',
+      stPlanned: 'Planned / Ideas'
+    },
     cs: {
-      viewMindmap: 'Mind Mapa',
-      viewGraphify: 'Síť kódu (Graphify)',
+      viewTreeH: 'Strom ↔',
+      viewTreeV: 'Strom ↕',
+      viewRadial: 'Radiální',
+      viewZones: 'Zóny',
+      viewKanban: 'Kanban',
+      viewGraphify: 'Graphify',
+      panelOverview: 'Přehled',
       addBtn: '+ Přidat',
-      rescanBtn: 'Rescan kódu',
+      rescanBtn: 'Rescan',
       allBranches: 'Všechny větve',
+      branchConcept: 'Koncept',
+      branchDesign: 'Design',
+      branchModules: 'Moduly',
+      branchFeatures: 'Features',
+      branchFixes: 'Opravy',
+      branchCollisions: 'Kolize',
       allZones: 'Všechny zóny',
       showArchived: 'Zobrazit archiv opravených (done)',
       expandCode: 'Rozbalit kódové funkce v mapě',
@@ -26,8 +104,10 @@
       fieldBody: 'Markdown detail',
       cancel: 'Zrušit',
       create: 'Vytvořit',
-      hintMindmap: 'Kolečko = zoom · Tažení = posun · Klik na + = rozbalit funkce kódu',
+      hintTouchpad: '2 prsty = posun · Pinch / Ctrl+kolečko = zoom ke kurzoru',
+      hintMouse: 'Kolečko = zoom ke kurzoru · Tažení = posun',
       hintGraphify: 'Klik na uzel zvýrazní 1–2 hopy dopadu změny (Impact Radius)',
+      hintKanban: 'Klik na kartu otevře detail · Klik mimo zavře pravý panel',
       approveSolution: 'Potvrdit řešení',
       recommended: 'Doporučeno',
       customProposalTitle: 'Vlastní řešení (agent ho přezkoumá proti kolizím)',
@@ -42,84 +122,70 @@
       saveNode: 'Uložit změny do .md',
       savedToast: 'Uloženo do .devmap/',
       rescannedToast: 'Kód znovu naskenován',
-      noItems: 'Nic tu teď nečeká.'
-    },
-    en: {
-      viewMindmap: 'Mind Map',
-      viewGraphify: 'Code Network (Graphify)',
-      addBtn: '+ Add',
-      rescanBtn: 'Rescan Code',
-      allBranches: 'All branches',
-      allZones: 'All zones',
-      showArchived: 'Show archived done fixes',
-      expandCode: 'Expand code symbols in map',
-      collisionsQueue: 'Collisions to Decide',
-      reviewQueue: 'Review & Design Polish',
-      checksHead: 'Project Checks',
-      fitView: 'Center View',
-      selectPrompt: 'Click any node on the map or in the left sidebar.',
-      newNodeTitle: 'New Node in .devmap/',
-      fieldType: 'Type',
-      fieldId: 'ID (kebab-case, optional)',
-      fieldTitle: 'Title',
-      fieldSummary: '1-line summary (for agent)',
-      fieldZone: 'Security zone',
-      fieldStatus: 'Status',
-      fieldLinks: 'Linked nodes (comma-separated IDs)',
-      fieldRefs: 'Code refs (file#symbol, comma-separated)',
-      fieldBody: 'Markdown body',
-      cancel: 'Cancel',
-      create: 'Create',
-      hintMindmap: 'Wheel = zoom · Drag = pan · Click + = expand code symbols',
-      hintGraphify: 'Click a node to highlight its 1–2 hop impact radius',
-      approveSolution: 'Approve Option',
-      recommended: 'Recommended',
-      customProposalTitle: 'Custom solution (agent will re-check for collisions)',
-      submitCustom: 'Submit Custom Solution',
-      reviewActions: 'Review Decision',
-      notePlaceholder: 'Optional note (e.g. design polish feedback or verification note)...',
-      markDone: 'Approve (Done)',
-      markFunctionalOk: 'Functional OK — Polish Design',
-      returnProgress: 'Return to In Progress',
-      createFix: 'Create Fix',
-      markRejected: 'Reject',
-      saveNode: 'Save changes to .md',
-      savedToast: 'Saved to .devmap/',
-      rescannedToast: 'Code rescanned',
-      noItems: 'Nothing waiting here.'
+      noItems: 'Nic tu teď nečeká.',
+      unsavedMsg: 'Máš neuložené změny',
+      saveShort: 'Uložit',
+      discardShort: 'Zahodit',
+      stDone: 'Hotovo',
+      stPolish: 'Funkčně OK (Design)',
+      stReview: 'Ke kontrole',
+      stActive: 'Rozpracováno',
+      stApproved: 'Schváleno',
+      stBlocked: 'Blokováno',
+      stPlanned: 'Nápady / Plán'
     }
   };
 
+  const VALID_VIEWS = ['tree-h', 'tree-v', 'radial', 'zones', 'kanban', 'graphify'];
+
   const state = {
-    lang: 'cs',
-    theme: 'dark',
-    view: 'mindmap', // mindmap | graphify
+    lang: 'en',
+    theme: localStorage.getItem('devmap.theme') || 'dark',
+    view: VALID_VIEWS.includes(localStorage.getItem('devmap.view')) ? localStorage.getItem('devmap.view') : 'tree-h',
+    inputMode: localStorage.getItem('devmap.inputMode') === 'mouse' ? 'mouse' : 'touchpad',
+    sidebarCollapsed: localStorage.getItem('devmap.sidebarCollapsed') === 'true',
     appState: null,
     codeGraph: null,
     selectedId: null,
     selectedDetail: null,
+    detailDirty: false,
     expandedCodeNodes: new Set(),
     showArchived: false,
     expandAllCode: false,
     search: '',
     filterBranch: 'all',
     filterZone: 'all',
+    filterStatus: 'all',
     transform: { x: 60, y: 40, k: 1 },
-    graphifyPositions: new Map()
+    needsInitialFit: true
   };
 
   const $ = (id) => document.getElementById(id);
 
   function t(key) {
-    return I18N[state.lang][key] || I18N.en[key] || key;
+    return I18N[state.lang]?.[key] || I18N.en[key] || key;
+  }
+
+  function applyThemeAndPanels() {
+    document.documentElement.setAttribute('data-theme', state.theme);
+    const ws = $('workspace');
+    ws.classList.toggle('sidebar-collapsed', state.sidebarCollapsed);
+    ws.classList.toggle('detail-closed', !state.selectedId);
   }
 
   function applyI18n() {
+    document.documentElement.lang = state.lang;
     document.querySelectorAll('[data-i18n]').forEach((el) => {
       el.textContent = t(el.dataset.i18n);
     });
     $('btnLang').textContent = state.lang.toUpperCase();
-    $('canvasHint').textContent = state.view === 'mindmap' ? t('hintMindmap') : t('hintGraphify');
+    $('btnInputMode').textContent = state.inputMode === 'touchpad' ? 'Touchpad' : (state.lang === 'cs' ? 'Myš' : 'Mouse');
+    $('searchInput').placeholder =
+      state.lang === 'cs' ? 'Hledat uzel, funkci, soubor...' : 'Search node, function, file...';
+
+    if (state.view === 'kanban') $('canvasHint').textContent = t('hintKanban');
+    else if (state.view === 'graphify') $('canvasHint').textContent = t('hintGraphify');
+    else $('canvasHint').textContent = state.inputMode === 'touchpad' ? t('hintTouchpad') : t('hintMouse');
   }
 
   function showToast(msg) {
@@ -145,34 +211,142 @@
       api('/api/state'),
       api('/api/code-graph')
     ]);
+    const isFirstLoad = !state.appState;
     state.appState = appState;
     state.codeGraph = codeGraph;
+
+    if (isFirstLoad) {
+      const langKey = `devmap.lang.${appState.project?.name || 'default'}`;
+      const savedLang = localStorage.getItem(langKey);
+      if (savedLang === 'cs' || savedLang === 'en') {
+        state.lang = savedLang;
+      } else {
+        state.lang = String(appState.project?.devmap_lang || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en';
+      }
+      applyI18n();
+    }
+
     renderHeader();
     renderSidebar();
+    renderViewTabs();
     renderCanvas();
-    if (state.selectedId) {
-      await loadNodeDetail(state.selectedId, false);
+
+    if (state.needsInitialFit) {
+      state.needsInitialFit = false;
+      requestAnimationFrame(() => fitToView());
+    }
+
+    if (state.selectedId && !state.detailDirty) {
+      await loadNodeDetail(state.selectedId);
     }
   }
 
+  function renderViewTabs() {
+    document.querySelectorAll('#viewSwitch .tab-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.view === state.view);
+    });
+    const isKanban = state.view === 'kanban';
+    $('graphSvg').classList.toggle('hidden', isKanban);
+    $('kanbanBoard').classList.toggle('hidden', !isKanban);
+    $('btnZoomIn').classList.toggle('hidden', isKanban);
+    $('btnZoomOut').classList.toggle('hidden', isKanban);
+    $('btnFit').classList.toggle('hidden', isKanban);
+    $('btnInputMode').classList.toggle('hidden', isKanban);
+    applyI18n();
+  }
+
+  function computeWorkCounts() {
+    const nodes = state.appState?.graph?.nodes || [];
+    const work = nodes.filter((n) => (n.type === 'feature' || n.type === 'fix') && n.status !== 'rejected');
+    const counts = {
+      total: work.length,
+      done: 0,
+      functional_ok: 0,
+      review: 0,
+      in_progress: 0,
+      approved: 0,
+      blocked: 0,
+      planned: 0
+    };
+    for (const n of work) {
+      if (n.status === 'done') counts.done++;
+      else if (n.status === 'functional_ok') counts.functional_ok++;
+      else if (n.status === 'review') counts.review++;
+      else if (n.effectiveBlocked || n.status === 'blocked') counts.blocked++;
+      else if (n.status === 'in_progress') counts.in_progress++;
+      else if (n.status === 'approved') counts.approved++;
+      else counts.planned++;
+    }
+    return counts;
+  }
+
   function renderHeader() {
-    const { project, stats } = state.appState;
+    const { project } = state.appState;
     $('projectName').textContent = project.name;
-    const pb = $('profileBadge');
-    pb.textContent = String(project.profile || 'hybrid').toUpperCase();
-    pb.className = 'badge ' + (project.profile === 'public' ? 'badge-danger' : project.profile === 'private' ? 'badge-success' : 'badge-info');
 
-    const totalWork = Math.max(1, (stats.features || 0) + (stats.fixes || 0));
-    const pctDone = Math.round(((stats.done || 0) / totalWork) * 100);
-    const pctPolish = Math.round(((stats.functional_ok || 0) / totalWork) * 100);
-    const pctRev = Math.round(((stats.review || 0) / totalWork) * 100);
-    const pctAct = Math.round(((stats.in_progress || 0) / totalWork) * 100);
+    const exp = String(project.exposure || project.profile || 'hybrid').toUpperCase();
+    const eb = $('exposureBadge');
+    eb.textContent = exp;
+    eb.className = 'badge ' + (exp === 'PUBLIC' ? 'badge-danger' : exp === 'PRIVATE' ? 'badge-success' : 'badge-info');
 
-    $('progDone').style.width = `${pctDone}%`;
-    $('progPolish').style.width = `${pctPolish}%`;
-    $('progReview').style.width = `${pctRev}%`;
-    $('progActive').style.width = `${pctAct}%`;
-    $('progressText').textContent = `${stats.progressPct || 0}% (${stats.done || 0}/${totalWork})`;
+    const srcVis = String(project.source_visibility || 'closed').toUpperCase();
+    const lic = project.license || 'Proprietary';
+    const sb = $('sourceBadge');
+    sb.textContent = `${srcVis} · ${lic}`;
+    sb.className = 'badge ' + (srcVis === 'OPEN-SOURCE' ? 'badge-purple' : 'badge-zone');
+
+    const c = computeWorkCounts();
+    const denom = Math.max(1, c.total);
+    $('progDone').style.width = `${Math.round((c.done / denom) * 100)}%`;
+    $('progPolish').style.width = `${Math.round((c.functional_ok / denom) * 100)}%`;
+    $('progReview').style.width = `${Math.round((c.review / denom) * 100)}%`;
+    $('progActive').style.width = `${Math.round(((c.in_progress + c.approved) / denom) * 100)}%`;
+    $('progBlocked').style.width = `${Math.round((c.blocked / denom) * 100)}%`;
+    $('progressText').textContent = `${t('stDone')} ${c.done}/${c.total}`;
+
+    const rows = [
+      { key: 'done', label: t('stDone'), count: c.done, color: 'var(--success)' },
+      { key: 'functional_ok', label: t('stPolish'), count: c.functional_ok, color: 'var(--pink)' },
+      { key: 'review', label: t('stReview'), count: c.review, color: 'var(--primary)' },
+      { key: 'in_progress', label: t('stActive'), count: c.in_progress, color: 'var(--warning)' },
+      { key: 'approved', label: t('stApproved'), count: c.approved, color: '#38bdf8' },
+      { key: 'blocked', label: t('stBlocked'), count: c.blocked, color: 'var(--danger)' },
+      { key: 'planned', label: t('stPlanned'), count: c.planned, color: 'var(--muted)' }
+    ];
+    const pop = $('progressPopover');
+    pop.innerHTML = rows
+      .map(
+        (r) => `
+      <button type="button" class="pop-row ${state.filterStatus === r.key ? 'active' : ''}" data-status="${r.key}">
+        <span class="pop-left"><span class="pop-dot" style="background:${r.color}"></span>${escapeHtml(r.label)}</span>
+        <strong>${r.count}</strong>
+      </button>`
+      )
+      .join('');
+    pop.querySelectorAll('.pop-row').forEach((btn) => {
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        const st = btn.dataset.status;
+        state.filterStatus = state.filterStatus === st ? 'all' : st;
+        if (state.filterStatus === 'done') state.showArchived = true;
+        $('chkShowArchived').checked = state.showArchived;
+        pop.classList.add('hidden');
+        renderStatusChip();
+        renderHeader();
+        renderCanvas();
+      };
+    });
+    renderStatusChip();
+  }
+
+  function renderStatusChip() {
+    const chip = $('activeStatusChip');
+    if (state.filterStatus === 'all') {
+      chip.classList.add('hidden');
+    } else {
+      chip.classList.remove('hidden');
+      $('activeStatusLabel').textContent = `Status: ${state.filterStatus}`;
+    }
   }
 
   function renderSidebar() {
@@ -183,6 +357,7 @@
       (n) => n.type === 'collision' && (n.status === 'open' || n.status === 'custom_proposal')
     );
     $('collisionCount').textContent = String(openCollisions.length);
+    $('railCollisionCount').textContent = String(openCollisions.length);
     const colBox = $('collisionList');
     colBox.innerHTML = '';
     if (openCollisions.length === 0) {
@@ -213,6 +388,7 @@
       (n) => (n.type === 'feature' || n.type === 'fix') && (n.status === 'review' || n.status === 'functional_ok')
     );
     $('reviewCount').textContent = String(revNodes.length);
+    $('railReviewCount').textContent = String(revNodes.length);
     const revBox = $('reviewList');
     revBox.innerHTML = '';
     if (revNodes.length === 0) {
@@ -237,6 +413,7 @@
     const issues = checks.issues || [];
     $('checksCount').textContent = `${checks.errors}E/${checks.warnings}W`;
     $('checksCount').className = `pill ${checks.errors > 0 ? 'pill-danger' : checks.warnings > 0 ? 'pill-warning' : ''}`;
+    $('railChecksCount').textContent = checks.errors > 0 ? `${checks.errors}E` : 'OK';
     const chkBox = $('checksList');
     chkBox.innerHTML = '';
     if (issues.length === 0) {
@@ -277,9 +454,18 @@
   }
 
   function matchesFilter(node) {
-    if (!state.showArchived && node.archived) return false;
+    if (!state.showArchived && node.archived && state.filterStatus !== 'done') return false;
     if (state.filterBranch !== 'all' && node.type !== state.filterBranch) return false;
     if (state.filterZone !== 'all' && node.zone !== state.filterZone) return false;
+    if (state.filterStatus !== 'all') {
+      if (state.filterStatus === 'blocked') {
+        if (!(node.effectiveBlocked || node.status === 'blocked')) return false;
+      } else if (state.filterStatus === 'planned') {
+        if (node.status !== 'planned' && node.status !== 'idea') return false;
+      } else if (node.status !== state.filterStatus) {
+        return false;
+      }
+    }
     if (state.search) {
       const q = state.search.toLowerCase();
       const hay = `${node.id} ${node.title} ${node.summary} ${(node.code_refs || []).join(' ')}`.toLowerCase();
@@ -288,15 +474,64 @@
     return true;
   }
 
+  function getBranchesMeta(filtered) {
+    const defs = [
+      { key: 'concept', label: t('branchConcept'), types: ['concept'] },
+      { key: 'design', label: t('branchDesign'), types: ['design'] },
+      { key: 'module', label: t('branchModules'), types: ['module'] },
+      { key: 'feature', label: t('branchFeatures'), types: ['feature'] },
+      { key: 'fix', label: t('branchFixes'), types: ['fix'] },
+      { key: 'collision', label: t('branchCollisions'), types: ['collision'] }
+    ];
+    return defs
+      .map((d) => ({ ...d, items: filtered.filter((n) => d.types.includes(n.type)) }))
+      .filter((d) => !(d.key === 'design' && d.items.length === 0));
+  }
+
   function renderCanvas() {
     if (!state.appState) return;
-    if (state.view === 'mindmap') renderMindMap();
-    else renderGraphify();
+    if (state.view === 'kanban') {
+      renderKanban();
+      return;
+    }
+    if (state.view === 'tree-h') renderHorizontalTree();
+    else if (state.view === 'tree-v') renderVerticalTree();
+    else if (state.view === 'radial') renderRadialMindMap();
+    else if (state.view === 'zones') renderZonesSwimlanes();
+    else if (state.view === 'graphify') renderGraphify();
   }
 
   function applyViewportTransform() {
     const { x, y, k } = state.transform;
     $('viewport').setAttribute('transform', `translate(${x},${y}) scale(${k})`);
+  }
+
+  function fitToView() {
+    if (state.view === 'kanban') return;
+    const svg = $('graphSvg');
+    const vp = $('viewport');
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    let bbox;
+    try {
+      bbox = vp.getBBox();
+    } catch {
+      return;
+    }
+    if (!bbox || !bbox.width || !bbox.height) return;
+
+    const pad = 48;
+    const sx = (rect.width - pad * 2) / bbox.width;
+    const sy = (rect.height - pad * 2) / bbox.height;
+    const k = Math.max(0.28, Math.min(1.25, Math.min(sx, sy)));
+    const cx = bbox.x + bbox.width / 2;
+    const cy = bbox.y + bbox.height / 2;
+    state.transform = {
+      k,
+      x: rect.width / 2 - cx * k,
+      y: rect.height / 2 - cy * k
+    };
+    applyViewportTransform();
   }
 
   function svgEl(tag, attrs = {}) {
@@ -307,88 +542,7 @@
     return el;
   }
 
-  function renderMindMap() {
-    const edgesLayer = $('edgesLayer');
-    const nodesLayer = $('nodesLayer');
-    edgesLayer.innerHTML = '';
-    nodesLayer.innerHTML = '';
-
-    const { project, graph } = state.appState;
-    const allNodes = graph.nodes || [];
-    const filtered = allNodes.filter(matchesFilter);
-
-    const branches = [
-      { key: 'concept', label: state.lang === 'cs' ? 'Koncept' : 'Concept', types: ['concept'] },
-      { key: 'design', label: 'Design', types: ['design'] },
-      { key: 'module', label: state.lang === 'cs' ? 'Moduly & Kód' : 'Modules & Code', types: ['module'] },
-      { key: 'feature', label: 'Features', types: ['feature'] },
-      { key: 'fix', label: state.lang === 'cs' ? 'Opravy' : 'Fixes', types: ['fix'] },
-      { key: 'collision', label: state.lang === 'cs' ? 'Kolize' : 'Collisions', types: ['collision'] }
-    ];
-
-    const posMap = new Map();
-    const cardW = 224;
-    const cardH = 54;
-    const rootX = 40;
-    const branchX = 320;
-    const leafX = 590;
-    const codeX = 880;
-
-    let cursorY = 40;
-    const branchCenters = [];
-    const codeCards = [];
-
-    for (const br of branches) {
-      const items = filtered.filter((n) => br.types.includes(n.type));
-      if (items.length === 0 && br.key === 'design') continue;
-
-      const brStartY = cursorY;
-      if (items.length === 0) {
-        cursorY += 74;
-      } else {
-        for (const item of items) {
-          const itemY = cursorY;
-          posMap.set(item.id, { x: leafX, y: itemY, w: cardW, h: cardH });
-
-          const showCode = state.expandAllCode || state.expandedCodeNodes.has(item.id);
-          const refs = [...new Set([...(item.code_refs || []), ...(item.implemented_in || [])])];
-          if (showCode && refs.length > 0) {
-            let cy = itemY;
-            for (const r of refs.slice(0, 6)) {
-              codeCards.push({ parentId: item.id, ref: r, x: codeX, y: cy, w: 230, h: 36 });
-              cy += 44;
-            }
-            cursorY = Math.max(cursorY + 72, cy + 8);
-          } else {
-            cursorY += 72;
-          }
-        }
-      }
-      const brEndY = cursorY - 18;
-      const brMidY = (brStartY + brEndY) / 2;
-      branchCenters.push({ ...br, x: branchX, y: brMidY - 20, w: 175, h: 42, items });
-    }
-
-    const totalH = Math.max(260, cursorY);
-    const rootPos = { x: rootX, y: totalH / 2 - 28, w: 190, h: 56 };
-
-    // Draw tree edges: root -> branches -> nodes -> expanded code
-    for (const br of branchCenters) {
-      drawBezier(edgesLayer, rootPos.x + rootPos.w, rootPos.y + rootPos.h / 2, br.x, br.y + br.h / 2, 'var(--edge-tree)', 2);
-      for (const item of br.items) {
-        const p = posMap.get(item.id);
-        drawBezier(edgesLayer, br.x + br.w, br.y + br.h / 2, p.x, p.y + p.h / 2, 'var(--edge-tree)', 1.8);
-      }
-    }
-
-    for (const cc of codeCards) {
-      const parentPos = posMap.get(cc.parentId);
-      if (parentPos) {
-        drawBezier(edgesLayer, parentPos.x + parentPos.w, parentPos.y + parentPos.h / 2, cc.x, cc.y + cc.h / 2, 'var(--edge-link)', 1.4, '4 3');
-      }
-    }
-
-    // Draw cross-links (collisions & fix links)
+  function renderCrossEdges(edgesLayer, posMap, graph) {
     for (const e of graph.edges || []) {
       const a = posMap.get(e.from);
       const b = posMap.get(e.to);
@@ -399,134 +553,317 @@
       const y1 = a.y + a.h / 2;
       const x2 = b.x + b.w / 2;
       const y2 = b.y + b.h / 2;
-      const path = svgEl('path', {
-        d: `M ${x1} ${y1} Q ${(x1 + x2) / 2 + 40} ${(y1 + y2) / 2} ${x2} ${y2}`,
-        fill: 'none',
-        stroke: color,
-        'stroke-width': isDanger ? 2 : 1.3,
-        'stroke-dasharray': '5 4',
-        opacity: 0.72,
-        class: 'edge-path',
-        'marker-end': isDanger ? 'url(#arrowDanger)' : 'url(#arrowLink)'
-      });
-      edgesLayer.appendChild(path);
+      edgesLayer.appendChild(
+        svgEl('path', {
+          d: `M ${x1} ${y1} Q ${(x1 + x2) / 2 + 35} ${(y1 + y2) / 2 - 25} ${x2} ${y2}`,
+          fill: 'none',
+          stroke: color,
+          'stroke-width': isDanger ? 2 : 1.3,
+          'stroke-dasharray': '5 4',
+          opacity: 0.7,
+          class: 'edge-path',
+          'marker-end': isDanger ? 'url(#arrowDanger)' : 'url(#arrowLink)'
+        })
+      );
+    }
+  }
+
+  function renderHorizontalTree() {
+    const edgesLayer = $('edgesLayer');
+    const nodesLayer = $('nodesLayer');
+    edgesLayer.innerHTML = '';
+    nodesLayer.innerHTML = '';
+
+    const { project, graph } = state.appState;
+    const filtered = (graph.nodes || []).filter(matchesFilter);
+    const branches = getBranchesMeta(filtered);
+
+    const posMap = new Map();
+    const cardW = 224;
+    const cardH = 54;
+    const rootX = 40;
+    const branchX = 310;
+    const leafX = 570;
+    const codeX = 860;
+
+    let cursorY = 40;
+    const branchCenters = [];
+    const codeCards = [];
+
+    for (const br of branches) {
+      const brStartY = cursorY;
+      if (br.items.length === 0) {
+        cursorY += 70;
+      } else {
+        for (const item of br.items) {
+          const itemY = cursorY;
+          posMap.set(item.id, { x: leafX, y: itemY, w: cardW, h: cardH });
+          const showCode = state.expandAllCode || state.expandedCodeNodes.has(item.id);
+          const refs = [...new Set([...(item.code_refs || []), ...(item.implemented_in || [])])];
+          if (showCode && refs.length > 0) {
+            let cy = itemY;
+            for (const r of refs.slice(0, 6)) {
+              codeCards.push({ parentId: item.id, ref: r, x: codeX, y: cy, w: 230, h: 36 });
+              cy += 44;
+            }
+            cursorY = Math.max(cursorY + 70, cy + 8);
+          } else {
+            cursorY += 70;
+          }
+        }
+      }
+      const brEndY = cursorY - 16;
+      branchCenters.push({ ...br, x: branchX, y: (brStartY + brEndY) / 2 - 21, w: 175, h: 42 });
     }
 
-    // Draw root node
-    drawSimpleBox(nodesLayer, rootPos.x, rootPos.y, rootPos.w, rootPos.h, project.name, `${project.profile.toUpperCase()} · ${graph.stats.done}/${graph.stats.features + graph.stats.fixes}`, 'var(--primary)');
+    const totalH = Math.max(240, cursorY);
+    const rootPos = { x: rootX, y: totalH / 2 - 28, w: 190, h: 56 };
 
-    // Draw branch hubs
     for (const br of branchCenters) {
-      const sub =
-        br.key === 'fix' && (graph.stats.archivedFixes || 0) > 0 && !state.showArchived
-          ? `${br.items.length} (+${graph.stats.archivedFixes} archiv)`
-          : `${br.items.length}`;
+      drawBezier(edgesLayer, rootPos.x + rootPos.w, rootPos.y + rootPos.h / 2, br.x, br.y + br.h / 2, 'var(--edge-tree)', 2);
+      for (const item of br.items) {
+        const p = posMap.get(item.id);
+        drawBezier(edgesLayer, br.x + br.w, br.y + br.h / 2, p.x, p.y + p.h / 2, 'var(--edge-tree)', 1.8);
+      }
+    }
+    for (const cc of codeCards) {
+      const parentPos = posMap.get(cc.parentId);
+      if (parentPos) drawBezier(edgesLayer, parentPos.x + parentPos.w, parentPos.y + parentPos.h / 2, cc.x, cc.y + cc.h / 2, 'var(--edge-link)', 1.4, '4 3');
+    }
+
+    renderCrossEdges(edgesLayer, posMap, graph);
+
+    const c = computeWorkCounts();
+    drawSimpleBox(nodesLayer, rootPos.x, rootPos.y, rootPos.w, rootPos.h, project.name, `${project.exposure.toUpperCase()} · ${c.done}/${c.total}`, 'var(--primary)');
+    for (const br of branchCenters) {
+      const sub = br.key === 'fix' && (graph.stats.archivedFixes || 0) > 0 && !state.showArchived
+        ? `${br.items.length} (+${graph.stats.archivedFixes} archived)`
+        : `${br.items.length}`;
       drawSimpleBox(nodesLayer, br.x, br.y, br.w, br.h, br.label, sub, 'var(--border)');
     }
-
-    // Draw semantic nodes
     for (const item of filtered) {
       const p = posMap.get(item.id);
-      if (!p) continue;
-      drawSemanticNodeCard(nodesLayer, item, p.x, p.y, p.w, p.h);
+      if (p) drawSemanticNodeCard(nodesLayer, item, p.x, p.y, p.w, p.h);
     }
-
-    // Draw expanded code cards
     for (const cc of codeCards) {
       const sym = state.codeGraph?.symbols?.[cc.ref];
-      const label = cc.ref.split('#').pop() || cc.ref;
-      const sub = sym ? `${sym.file}:L${sym.startLine}-${sym.endLine}` : cc.ref;
-      drawSimpleBox(nodesLayer, cc.x, cc.y, cc.w, cc.h, label, sub, 'var(--edge-link)');
+      drawSimpleBox(nodesLayer, cc.x, cc.y, cc.w, cc.h, cc.ref.split('#').pop() || cc.ref, sym ? `${sym.file}:L${sym.startLine}-${sym.endLine}` : cc.ref, 'var(--edge-link)');
     }
 
     applyViewportTransform();
   }
 
-  function drawBezier(parent, x1, y1, x2, y2, stroke, width = 1.5, dash = '') {
-    const mx = (x1 + x2) / 2;
-    const attrs = {
-      d: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`,
-      fill: 'none',
-      stroke,
-      'stroke-width': width,
-      class: 'edge-path'
-    };
-    if (dash) attrs['stroke-dasharray'] = dash;
-    parent.appendChild(svgEl('path', attrs));
-  }
+  function renderVerticalTree() {
+    const edgesLayer = $('edgesLayer');
+    const nodesLayer = $('nodesLayer');
+    edgesLayer.innerHTML = '';
+    nodesLayer.innerHTML = '';
 
-  function drawSimpleBox(parent, x, y, w, h, title, sub, strokeColor) {
-    const g = svgEl('g', { transform: `translate(${x},${y})` });
-    g.appendChild(
-      svgEl('rect', {
-        width: w,
-        height: h,
-        rx: 10,
-        fill: 'var(--surface)',
-        stroke: strokeColor,
-        'stroke-width': 2
-      })
-    );
-    const t1 = svgEl('text', { x: 12, y: h > 44 ? 23 : 16, fill: 'var(--text)', 'font-size': 12, 'font-weight': 700 });
-    t1.textContent = truncate(title, 24);
-    g.appendChild(t1);
-    if (sub) {
-      const t2 = svgEl('text', { x: 12, y: h > 44 ? 41 : 30, fill: 'var(--muted)', 'font-size': 10 });
-      t2.textContent = truncate(sub, 28);
-      g.appendChild(t2);
-    }
-    parent.appendChild(g);
-  }
+    const { project, graph } = state.appState;
+    const filtered = (graph.nodes || []).filter(matchesFilter);
+    const branches = getBranchesMeta(filtered);
 
-  function drawSemanticNodeCard(parent, item, x, y, w, h) {
-    const selected = state.selectedId === item.id;
-    const g = svgEl('g', {
-      class: 'node-group',
-      'data-id': item.id,
-      transform: `translate(${x},${y})`
+    const cardW = 216;
+    const cardH = 54;
+    const colGap = 34;
+    const totalW = Math.max(1, branches.length) * (cardW + colGap) - colGap;
+    const rootPos = { x: totalW / 2 - 100, y: 30, w: 200, h: 56 };
+    const branchY = 140;
+    const leafStartY = 230;
+    const posMap = new Map();
+
+    branches.forEach((br, idx) => {
+      const bx = idx * (cardW + colGap);
+      drawBezierV(edgesLayer, rootPos.x + rootPos.w / 2, rootPos.y + rootPos.h, bx + cardW / 2, branchY, 'var(--edge-tree)', 2);
+      drawSimpleBox(nodesLayer, bx, branchY, cardW, 42, br.label, `${br.items.length}`, 'var(--border)');
+
+      let ly = leafStartY;
+      for (const item of br.items) {
+        posMap.set(item.id, { x: bx, y: ly, w: cardW, h: cardH });
+        drawBezierV(edgesLayer, bx + cardW / 2, branchY + 42, bx + cardW / 2, ly, 'var(--edge-tree)', 1.5);
+        ly += cardH + 16;
+      }
     });
-    const stroke = selected ? 'var(--primary)' : statusColor(item);
-    g.appendChild(
-      svgEl('rect', {
-        width: w,
-        height: h,
-        rx: 9,
-        fill: 'var(--surface)',
-        stroke,
-        'stroke-width': selected ? 3 : 2,
-        class: 'node-card'
-      })
-    );
 
-    const t1 = svgEl('text', { x: 11, y: 20, fill: 'var(--text)', 'font-size': 12, 'font-weight': 700 });
-    t1.textContent = truncate(item.title, 23);
-    g.appendChild(t1);
-
-    const meta = `${item.status} · ${item.zone}${item.effectiveBlocked ? ' · BLOCKED' : ''}`;
-    const t2 = svgEl('text', { x: 11, y: 38, fill: 'var(--muted)', 'font-size': 10 });
-    t2.textContent = truncate(meta, 28);
-    g.appendChild(t2);
-
-    const refCount = (item.code_refs?.length || 0) + (item.implemented_in?.length || 0);
-    if (refCount > 0) {
-      const btnG = svgEl('g', { transform: `translate(${w - 26}, 15)` });
-      btnG.appendChild(
-        svgEl('rect', { width: 18, height: 18, rx: 5, fill: 'var(--surface-2)', stroke: 'var(--border)' })
-      );
-      const plus = svgEl('text', { x: 5.5, y: 13, fill: 'var(--primary)', 'font-size': 12, 'font-weight': 700 });
-      plus.textContent = state.expandedCodeNodes.has(item.id) ? '−' : '+';
-      btnG.appendChild(plus);
-      btnG.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        if (state.expandedCodeNodes.has(item.id)) state.expandedCodeNodes.delete(item.id);
-        else state.expandedCodeNodes.add(item.id);
-        renderCanvas();
-      });
-      g.appendChild(btnG);
+    renderCrossEdges(edgesLayer, posMap, graph);
+    const c = computeWorkCounts();
+    drawSimpleBox(nodesLayer, rootPos.x, rootPos.y, rootPos.w, rootPos.h, project.name, `${project.exposure.toUpperCase()} · ${c.done}/${c.total}`, 'var(--primary)');
+    for (const item of filtered) {
+      const p = posMap.get(item.id);
+      if (p) drawSemanticNodeCard(nodesLayer, item, p.x, p.y, p.w, p.h);
     }
 
-    g.addEventListener('click', () => selectNode(item.id));
-    parent.appendChild(g);
+    applyViewportTransform();
+  }
+
+  function renderRadialMindMap() {
+    const edgesLayer = $('edgesLayer');
+    const nodesLayer = $('nodesLayer');
+    edgesLayer.innerHTML = '';
+    nodesLayer.innerHTML = '';
+
+    const { project, graph } = state.appState;
+    const filtered = (graph.nodes || []).filter(matchesFilter);
+    const branches = getBranchesMeta(filtered);
+
+    const cx = 600;
+    const cy = 440;
+    const rootPos = { x: cx - 95, y: cy - 28, w: 190, h: 56 };
+    const posMap = new Map();
+    const cardW = 205;
+    const cardH = 52;
+
+    const totalLeaves = Math.max(branches.length, branches.reduce((s, b) => s + Math.max(1, b.items.length), 0));
+    const branchRadius = 210;
+    const leafRadius = Math.max(430, totalLeaves * 32);
+
+    let angleCursor = -Math.PI / 2;
+    const fullCircle = Math.PI * 2;
+
+    for (const br of branches) {
+      const weight = Math.max(1, br.items.length);
+      const span = (weight / totalLeaves) * fullCircle;
+      const midAngle = angleCursor + span / 2;
+
+      const bx = cx + Math.cos(midAngle) * branchRadius - 85;
+      const by = cy + Math.sin(midAngle) * branchRadius - 21;
+      drawBezier(edgesLayer, cx, cy, bx + 85, by + 21, 'var(--edge-tree)', 2);
+      drawSimpleBox(nodesLayer, bx, by, 170, 42, br.label, `${br.items.length}`, 'var(--border)');
+
+      const nItems = br.items.length;
+      br.items.forEach((item, idx) => {
+        const subAngle = nItems === 1 ? midAngle : angleCursor + ((idx + 0.5) / nItems) * span;
+        const r = leafRadius + (idx % 2 === 1 && nItems > 4 ? 75 : 0);
+        const lx = cx + Math.cos(subAngle) * r - cardW / 2;
+        const ly = cy + Math.sin(subAngle) * r - cardH / 2;
+        posMap.set(item.id, { x: lx, y: ly, w: cardW, h: cardH });
+        drawBezier(edgesLayer, bx + 85, by + 21, lx + cardW / 2, ly + cardH / 2, 'var(--edge-tree)', 1.5);
+      });
+
+      angleCursor += span;
+    }
+
+    renderCrossEdges(edgesLayer, posMap, graph);
+    const c = computeWorkCounts();
+    drawSimpleBox(nodesLayer, rootPos.x, rootPos.y, rootPos.w, rootPos.h, project.name, `${project.exposure.toUpperCase()} · ${c.done}/${c.total}`, 'var(--primary)');
+    for (const item of filtered) {
+      const p = posMap.get(item.id);
+      if (p) drawSemanticNodeCard(nodesLayer, item, p.x, p.y, p.w, p.h);
+    }
+
+    applyViewportTransform();
+  }
+
+  function renderZonesSwimlanes() {
+    const edgesLayer = $('edgesLayer');
+    const nodesLayer = $('nodesLayer');
+    edgesLayer.innerHTML = '';
+    nodesLayer.innerHTML = '';
+
+    const { graph } = state.appState;
+    const filtered = (graph.nodes || []).filter(matchesFilter);
+    const lanes = [
+      { zone: 'public', label: 'PUBLIC ZONE', color: 'var(--danger)', tint: 'rgba(239, 68, 68, 0.06)' },
+      { zone: 'auth', label: 'AUTH ZONE', color: 'var(--primary)', tint: 'rgba(56, 189, 248, 0.06)' },
+      { zone: 'internal', label: 'INTERNAL ZONE', color: 'var(--success)', tint: 'rgba(34, 197, 94, 0.06)' }
+    ];
+
+    const laneW = 280;
+    const laneGap = 40;
+    const cardW = 240;
+    const cardH = 54;
+    const posMap = new Map();
+
+    const maxItems = Math.max(3, ...lanes.map((l) => filtered.filter((n) => n.zone === l.zone).length));
+    const laneH = 90 + maxItems * 72;
+
+    lanes.forEach((lane, idx) => {
+      const lx = 30 + idx * (laneW + laneGap);
+      const ly = 30;
+      nodesLayer.appendChild(
+        svgEl('rect', {
+          x: lx,
+          y: ly,
+          width: laneW,
+          height: laneH,
+          rx: 14,
+          fill: lane.tint,
+          stroke: lane.color,
+          'stroke-width': 1.5,
+          'stroke-dasharray': '6 4'
+        })
+      );
+      const headerTxt = svgEl('text', { x: lx + 16, y: ly + 26, fill: lane.color, 'font-size': 12, 'font-weight': 800 });
+      const items = filtered.filter((n) => n.zone === lane.zone);
+      headerTxt.textContent = `${lane.label} (${items.length})`;
+      nodesLayer.appendChild(headerTxt);
+
+      items.forEach((item, i) => {
+        const nx = lx + 20;
+        const ny = ly + 48 + i * 70;
+        posMap.set(item.id, { x: nx, y: ny, w: cardW, h: cardH });
+      });
+    });
+
+    renderCrossEdges(edgesLayer, posMap, graph);
+    for (const item of filtered) {
+      const p = posMap.get(item.id);
+      if (p) drawSemanticNodeCard(nodesLayer, item, p.x, p.y, p.w, p.h);
+    }
+
+    applyViewportTransform();
+  }
+
+  function renderKanban() {
+    const board = $('kanbanBoard');
+    board.innerHTML = '';
+    const nodes = (state.appState?.graph?.nodes || []).filter(matchesFilter);
+
+    const cols = [
+      { key: 'planned', title: t('stPlanned'), match: (n) => n.status === 'idea' || n.status === 'planned' || n.status === 'active' },
+      { key: 'blocked', title: t('stBlocked'), match: (n) => n.effectiveBlocked || n.status === 'blocked' || (n.type === 'collision' && n.status === 'open') },
+      { key: 'approved', title: t('stApproved'), match: (n) => !n.effectiveBlocked && n.status === 'approved' },
+      { key: 'in_progress', title: t('stActive'), match: (n) => !n.effectiveBlocked && (n.status === 'in_progress' || n.status === 'custom_proposal') },
+      { key: 'review', title: t('stReview'), match: (n) => n.status === 'review' },
+      { key: 'functional_ok', title: t('stPolish'), match: (n) => n.status === 'functional_ok' },
+      { key: 'done', title: t('stDone'), match: (n) => n.status === 'done' || n.status === 'resolved' }
+    ];
+
+    for (const col of cols) {
+      const items = nodes.filter(col.match);
+      const colEl = document.createElement('div');
+      colEl.className = 'kanban-col';
+      colEl.innerHTML = `
+        <div class="kanban-col-head">
+          <span>${escapeHtml(col.title)}</span>
+          <span class="pill">${items.length}</span>
+        </div>
+        <div class="kanban-col-body"></div>
+      `;
+      const body = colEl.querySelector('.kanban-col-body');
+      for (const item of items) {
+        const card = document.createElement('div');
+        card.className = `kanban-card ${state.selectedId === item.id ? 'active' : ''}`;
+        card.style.borderLeftColor = statusColor(item);
+        card.innerHTML = `
+          <div class="list-item-top">
+            <span>${escapeHtml(item.title)}</span>
+            <span class="badge badge-zone">${escapeHtml(item.zone)}</span>
+          </div>
+          <div class="list-item-sub" style="white-space:normal">${escapeHtml(item.polish_note || item.summary)}</div>
+          <div class="detail-meta">
+            <span class="pill">${escapeHtml(item.type)}</span>
+            ${item.effectiveBlocked ? '<span class="badge badge-danger">BLOCKED</span>' : ''}
+          </div>
+        `;
+        card.onclick = (ev) => {
+          ev.stopPropagation();
+          selectNode(item.id);
+        };
+        body.appendChild(card);
+      }
+      board.appendChild(colEl);
+    }
   }
 
   function renderGraphify() {
@@ -547,19 +884,13 @@
     const N = allGraphNodes.length;
     if (N === 0) return;
 
-    // Seed positions deterministically in a circle then run 80 force iterations
     const pos = new Map();
     const cx = 520;
     const cy = 340;
     const radius = Math.max(180, N * 9);
     allGraphNodes.forEach((n, idx) => {
       const angle = (2 * Math.PI * idx) / N;
-      pos.set(n.id, {
-        x: cx + Math.cos(angle) * radius,
-        y: cy + Math.sin(angle) * radius,
-        vx: 0,
-        vy: 0
-      });
+      pos.set(n.id, { x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius, vx: 0, vy: 0 });
     });
 
     const netEdges = [];
@@ -609,7 +940,6 @@
       }
     }
 
-    // 1-2 hop impact set from selectedId
     const impactSet = new Set();
     if (state.selectedId && idSet.has(state.selectedId)) {
       impactSet.add(state.selectedId);
@@ -629,10 +959,7 @@
       const dimmed = impactSet.size > 0 && !(impactSet.has(e.from) && impactSet.has(e.to));
       edgesLayer.appendChild(
         svgEl('line', {
-          x1: a.x,
-          y1: a.y,
-          x2: b.x,
-          y2: b.y,
+          x1: a.x, y1: a.y, x2: b.x, y2: b.y,
           stroke: e.type === 'collision_affects' ? 'var(--danger)' : 'var(--edge-link)',
           'stroke-width': e.type === 'collision_affects' ? 2 : 1.2,
           class: `edge-path ${dimmed ? 'dimmed' : ''}`
@@ -643,28 +970,25 @@
     for (const n of allGraphNodes) {
       const p = pos.get(n.id);
       const dimmed = impactSet.size > 0 && !impactSet.has(n.id);
-      const g = svgEl('g', {
-        class: `node-group ${dimmed ? 'dimmed' : ''}`,
-        transform: `translate(${p.x},${p.y})`
-      });
+      const g = svgEl('g', { class: `node-group ${dimmed ? 'dimmed' : ''}`, transform: `translate(${p.x},${p.y})` });
       const r = n.sem ? 14 : 9;
-      const fill = n.sem ? statusColor(n.sem) : 'var(--surface-2)';
-      g.appendChild(
-        svgEl('circle', {
-          r,
-          fill,
-          stroke: state.selectedId === n.id ? 'var(--primary)' : 'var(--text)',
-          'stroke-width': state.selectedId === n.id ? 3 : 1.2
-        })
-      );
+      g.appendChild(svgEl('circle', {
+        r,
+        fill: n.sem ? statusColor(n.sem) : 'var(--surface-2)',
+        stroke: state.selectedId === n.id ? 'var(--primary)' : 'var(--text)',
+        'stroke-width': state.selectedId === n.id ? 3 : 1.2
+      }));
       const txt = svgEl('text', { x: r + 5, y: 4, fill: 'var(--text)', 'font-size': 11, 'font-weight': n.sem ? 700 : 400 });
       txt.textContent = truncate(n.label, 22);
       g.appendChild(txt);
-      g.addEventListener('click', () => {
+      g.addEventListener('click', (ev) => {
+        ev.stopPropagation();
         if (n.sem) {
           selectNode(n.id);
         } else {
+          if (!guardDirty()) return;
           state.selectedId = n.id;
+          applyThemeAndPanels();
           renderGraphify();
           showCodeFileDetail(n.fileKey);
         }
@@ -675,6 +999,70 @@
     applyViewportTransform();
   }
 
+  function drawBezier(parent, x1, y1, x2, y2, stroke, width = 1.5, dash = '') {
+    const mx = (x1 + x2) / 2;
+    const attrs = { d: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`, fill: 'none', stroke, 'stroke-width': width, class: 'edge-path' };
+    if (dash) attrs['stroke-dasharray'] = dash;
+    parent.appendChild(svgEl('path', attrs));
+  }
+
+  function drawBezierV(parent, x1, y1, x2, y2, stroke, width = 1.5) {
+    const my = (y1 + y2) / 2;
+    parent.appendChild(svgEl('path', { d: `M ${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`, fill: 'none', stroke, 'stroke-width': width, class: 'edge-path' }));
+  }
+
+  function drawSimpleBox(parent, x, y, w, h, title, sub, strokeColor) {
+    const g = svgEl('g', { transform: `translate(${x},${y})` });
+    g.appendChild(svgEl('rect', { width: w, height: h, rx: 10, fill: 'var(--surface)', stroke: strokeColor, 'stroke-width': 2 }));
+    const t1 = svgEl('text', { x: 12, y: h > 44 ? 23 : 16, fill: 'var(--text)', 'font-size': 12, 'font-weight': 700 });
+    t1.textContent = truncate(title, 24);
+    g.appendChild(t1);
+    if (sub) {
+      const t2 = svgEl('text', { x: 12, y: h > 44 ? 41 : 30, fill: 'var(--muted)', 'font-size': 10 });
+      t2.textContent = truncate(sub, 28);
+      g.appendChild(t2);
+    }
+    parent.appendChild(g);
+  }
+
+  function drawSemanticNodeCard(parent, item, x, y, w, h) {
+    const selected = state.selectedId === item.id;
+    const g = svgEl('g', { class: 'node-group', 'data-id': item.id, transform: `translate(${x},${y})` });
+    const stroke = selected ? 'var(--primary)' : statusColor(item);
+    g.appendChild(svgEl('rect', { width: w, height: h, rx: 9, fill: 'var(--surface)', stroke, 'stroke-width': selected ? 3 : 2, class: 'node-card' }));
+
+    const t1 = svgEl('text', { x: 11, y: 20, fill: 'var(--text)', 'font-size': 12, 'font-weight': 700 });
+    t1.textContent = truncate(item.title, 22);
+    g.appendChild(t1);
+
+    const meta = `${item.status} · ${item.zone}${item.effectiveBlocked ? ' · BLOCKED' : ''}`;
+    const t2 = svgEl('text', { x: 11, y: 38, fill: 'var(--muted)', 'font-size': 10 });
+    t2.textContent = truncate(meta, 27);
+    g.appendChild(t2);
+
+    const refCount = (item.code_refs?.length || 0) + (item.implemented_in?.length || 0);
+    if (refCount > 0 && state.view === 'tree-h') {
+      const btnG = svgEl('g', { transform: `translate(${w - 26}, 15)` });
+      btnG.appendChild(svgEl('rect', { width: 18, height: 18, rx: 5, fill: 'var(--surface-2)', stroke: 'var(--border)' }));
+      const plus = svgEl('text', { x: 5.5, y: 13, fill: 'var(--primary)', 'font-size': 12, 'font-weight': 700 });
+      plus.textContent = state.expandedCodeNodes.has(item.id) ? '−' : '+';
+      btnG.appendChild(plus);
+      btnG.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (state.expandedCodeNodes.has(item.id)) state.expandedCodeNodes.delete(item.id);
+        else state.expandedCodeNodes.add(item.id);
+        renderCanvas();
+      });
+      g.appendChild(btnG);
+    }
+
+    g.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      selectNode(item.id);
+    });
+    parent.appendChild(g);
+  }
+
   function showCodeFileDetail(fileKey) {
     const f = state.codeGraph?.files?.[fileKey];
     if (!f) return;
@@ -683,7 +1071,10 @@
     body.classList.remove('hidden');
     body.innerHTML = `
       <div class="detail-header">
-        <strong>${escapeHtml(fileKey)}</strong>
+        <div class="detail-header-top">
+          <strong>${escapeHtml(fileKey)}</strong>
+          <button type="button" id="btnCloseDetail" class="btn btn-sm btn-ghost">✕</button>
+        </div>
         <div class="detail-meta">
           <span class="badge badge-zone">${escapeHtml(f.lang)}</span>
           <span class="pill">${f.lineCount} lines</span>
@@ -702,22 +1093,51 @@
         </div>
       </div>
     `;
+    $('btnCloseDetail').onclick = () => closeDetail();
+  }
+
+  function guardDirty() {
+    if (!state.detailDirty) return true;
+    $('dirtyBanner').classList.remove('hidden');
+    return false;
+  }
+
+  function closeDetail(force = false) {
+    if (!state.selectedId) return;
+    if (!force && !guardDirty()) return;
+    state.detailDirty = false;
+    state.selectedId = null;
+    state.selectedDetail = null;
+    $('dirtyBanner').classList.add('hidden');
+    $('detailBody').classList.add('hidden');
+    $('detailEmpty').classList.remove('hidden');
+    applyThemeAndPanels();
+    renderSidebar();
+    renderCanvas();
   }
 
   async function selectNode(id) {
+    if (state.selectedId !== id && !guardDirty()) return;
+    const wasClosed = !state.selectedId;
+    state.detailDirty = false;
+    $('dirtyBanner').classList.add('hidden');
     state.selectedId = id;
+    applyThemeAndPanels();
     renderSidebar();
     renderCanvas();
-    await loadNodeDetail(id, true);
+    await loadNodeDetail(id);
+    if (wasClosed) {
+      requestAnimationFrame(() => fitToView());
+    }
   }
 
-  async function loadNodeDetail(id, _scroll) {
+  async function loadNodeDetail(id) {
     try {
       const detail = await api(`/api/node/${encodeURIComponent(id)}`);
       state.selectedDetail = detail;
       renderDetailPanel(detail);
     } catch {
-      // node might be a code file in Graphify view
+      // ignore if file node
     }
   }
 
@@ -737,10 +1157,13 @@
 
     let html = `
       <div class="detail-header">
-        <div class="detail-meta">
-          <span class="badge badge-info">${escapeHtml(node.type)}</span>
-          <span class="badge badge-zone">${escapeHtml(node.zone)}</span>
-          <span class="pill">.devmap/${escapeHtml(node.file)}</span>
+        <div class="detail-header-top">
+          <div class="detail-meta">
+            <span class="badge badge-info">${escapeHtml(node.type)}</span>
+            <span class="badge badge-zone">${escapeHtml(node.zone)}</span>
+            <span class="pill">.devmap/${escapeHtml(node.file)}</span>
+          </div>
+          <button type="button" id="btnCloseDetail" class="btn btn-sm btn-ghost" title="Close (Esc)">✕</button>
         </div>
         <strong style="font-size:15px">${escapeHtml(node.title)}</strong>
         <span class="list-item-sub">${escapeHtml(node.id)}</span>
@@ -833,6 +1256,8 @@
 
     box.innerHTML = html;
 
+    $('btnCloseDetail').onclick = () => closeDetail();
+
     box.querySelectorAll('.btn-choose-opt').forEach((btn) => {
       btn.onclick = async () => {
         await api(`/api/collision/${encodeURIComponent(node.id)}/decide`, {
@@ -860,6 +1285,7 @@
     if ($('btnActDone')) {
       const sendWorkStatus = async (status) => {
         const note = $('reviewNoteInput').value.trim();
+        state.detailDirty = false;
         await api(`/api/node/${encodeURIComponent(node.id)}`, {
           method: 'PUT',
           body: JSON.stringify({ status, note })
@@ -877,28 +1303,38 @@
           links: node.id,
           code_refs: (node.code_refs || []).join(', '),
           zone: node.zone,
-          title: `Oprava: ${node.title}`
+          title: `Fix: ${node.title}`
         });
       };
     }
 
-    $('editNodeForm').onsubmit = async (ev) => {
+    const editForm = $('editNodeForm');
+    editForm.addEventListener('input', () => { state.detailDirty = true; });
+    editForm.addEventListener('change', () => { state.detailDirty = true; });
+    editForm.onsubmit = async (ev) => {
       ev.preventDefault();
-      await api(`/api/node/${encodeURIComponent(node.id)}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          title: $('edTitle').value,
-          summary: $('edSummary').value,
-          status: $('edStatus').value,
-          zone: $('edZone').value,
-          links: $('edLinks').value.split(',').map((s) => s.trim()).filter(Boolean),
-          code_refs: $('edRefs').value.split(',').map((s) => s.trim()).filter(Boolean),
-          body: $('edBody').value
-        })
-      });
-      showToast(t('savedToast'));
-      await refreshAll();
+      await saveCurrentEditForm();
     };
+  }
+
+  async function saveCurrentEditForm() {
+    if (!state.selectedId || !$('editNodeForm')) return;
+    await api(`/api/node/${encodeURIComponent(state.selectedId)}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        title: $('edTitle').value,
+        summary: $('edSummary').value,
+        status: $('edStatus').value,
+        zone: $('edZone').value,
+        links: $('edLinks').value.split(',').map((s) => s.trim()).filter(Boolean),
+        code_refs: $('edRefs').value.split(',').map((s) => s.trim()).filter(Boolean),
+        body: $('edBody').value
+      })
+    });
+    state.detailDirty = false;
+    $('dirtyBanner').classList.add('hidden');
+    showToast(t('savedToast'));
+    await refreshAll();
   }
 
   function openAddModal(prefill = {}) {
@@ -906,7 +1342,8 @@
     $('addId').value = prefill.id || '';
     $('addTitle').value = prefill.title || '';
     $('addSummary').value = prefill.summary || '';
-    $('addZone').value = prefill.zone || (state.appState?.project?.profile === 'public' ? 'public' : 'auth');
+    const exp = state.appState?.project?.exposure;
+    $('addZone').value = prefill.zone || (exp === 'public' ? 'public' : exp === 'private' ? 'internal' : 'auth');
     $('addStatus').value = prefill.status || 'idea';
     $('addLinks').value = prefill.links || '';
     $('addRefs').value = prefill.code_refs || '';
@@ -927,71 +1364,156 @@
       .replace(/"/g, '&quot;');
   }
 
-  // Pan & zoom interactions on SVG
+  function zoomAroundPoint(clientX, clientY, factor) {
+    const svg = $('graphSvg');
+    const rect = svg.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+    const oldK = state.transform.k;
+    const newK = Math.max(0.22, Math.min(2.6, oldK * factor));
+    const ratio = newK / oldK;
+    state.transform.x = mx - (mx - state.transform.x) * ratio;
+    state.transform.y = my - (my - state.transform.y) * ratio;
+    state.transform.k = newK;
+    applyViewportTransform();
+  }
+
+  // Pan, zoom, touchpad & click-empty-to-close on SVG
   const svg = $('graphSvg');
   let dragging = false;
+  let movedDist = 0;
+  let downPos = { x: 0, y: 0 };
   let dragStart = { x: 0, y: 0 };
 
   svg.addEventListener('mousedown', (ev) => {
     if (ev.target.closest('.node-group')) return;
     dragging = true;
+    movedDist = 0;
+    downPos = { x: ev.clientX, y: ev.clientY };
     svg.classList.add('dragging');
     dragStart = { x: ev.clientX - state.transform.x, y: ev.clientY - state.transform.y };
   });
   window.addEventListener('mousemove', (ev) => {
     if (!dragging) return;
+    movedDist = Math.hypot(ev.clientX - downPos.x, ev.clientY - downPos.y);
     state.transform.x = ev.clientX - dragStart.x;
     state.transform.y = ev.clientY - dragStart.y;
     applyViewportTransform();
   });
-  window.addEventListener('mouseup', () => {
+  window.addEventListener('mouseup', (ev) => {
+    if (!dragging) return;
     dragging = false;
     svg.classList.remove('dragging');
+    if (movedDist < 5 && ev.target.closest('#graphSvg') && !ev.target.closest('.node-group')) {
+      closeDetail();
+    }
   });
+
   svg.addEventListener('wheel', (ev) => {
     ev.preventDefault();
-    const factor = ev.deltaY < 0 ? 1.1 : 0.9;
-    state.transform.k = Math.max(0.25, Math.min(2.5, state.transform.k * factor));
-    applyViewportTransform();
+    if (ev.ctrlKey || ev.metaKey || state.inputMode === 'mouse') {
+      const step = ev.ctrlKey ? 1 - ev.deltaY * 0.01 : (ev.deltaY < 0 ? 1.1 : 0.9);
+      const clampedFactor = Math.max(0.75, Math.min(1.3, step));
+      zoomAroundPoint(ev.clientX, ev.clientY, clampedFactor);
+    } else {
+      state.transform.x -= ev.deltaX;
+      state.transform.y -= ev.deltaY;
+      applyViewportTransform();
+    }
+  }, { passive: false });
+
+  $('kanbanBoard').addEventListener('click', (ev) => {
+    if (!ev.target.closest('.kanban-card')) {
+      closeDetail();
+    }
+  });
+
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      if (!$('addModal').classList.contains('hidden')) $('addModal').classList.add('hidden');
+      else if (!$('progressPopover').classList.contains('hidden')) $('progressPopover').classList.add('hidden');
+      else closeDetail();
+    }
   });
 
   $('btnZoomIn').onclick = () => {
-    state.transform.k = Math.min(2.5, state.transform.k * 1.15);
-    applyViewportTransform();
+    const r = svg.getBoundingClientRect();
+    zoomAroundPoint(r.left + r.width / 2, r.top + r.height / 2, 1.18);
   };
   $('btnZoomOut').onclick = () => {
-    state.transform.k = Math.max(0.25, state.transform.k * 0.85);
-    applyViewportTransform();
+    const r = svg.getBoundingClientRect();
+    zoomAroundPoint(r.left + r.width / 2, r.top + r.height / 2, 0.85);
   };
-  $('btnFit').onclick = () => {
-    state.transform = { x: 40, y: 30, k: 0.95 };
-    applyViewportTransform();
+  $('btnFit').onclick = () => fitToView();
+
+  $('btnInputMode').onclick = () => {
+    state.inputMode = state.inputMode === 'touchpad' ? 'mouse' : 'touchpad';
+    localStorage.setItem('devmap.inputMode', state.inputMode);
+    applyI18n();
   };
 
-  $('btnViewMindmap').onclick = () => {
-    state.view = 'mindmap';
-    $('btnViewMindmap').classList.add('active');
-    $('btnViewGraphify').classList.remove('active');
-    applyI18n();
+  document.querySelectorAll('#viewSwitch .tab-btn').forEach((btn) => {
+    btn.onclick = () => {
+      state.view = btn.dataset.view;
+      localStorage.setItem('devmap.view', state.view);
+      renderViewTabs();
+      renderCanvas();
+      requestAnimationFrame(() => fitToView());
+    };
+  });
+
+  // Left sidebar collapse & rail
+  function setSidebarCollapsed(collapsed, focusId = null) {
+    state.sidebarCollapsed = collapsed;
+    localStorage.setItem('devmap.sidebarCollapsed', String(collapsed));
+    applyThemeAndPanels();
+    requestAnimationFrame(() => fitToView());
+    if (!collapsed && focusId) {
+      const target = $(focusId);
+      if (target?.focus) target.focus();
+      else target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+  $('btnCollapseSidebar').onclick = () => setSidebarCollapsed(true);
+  $('railExpand').onclick = () => setSidebarCollapsed(false);
+  $('railCollisions').onclick = () => setSidebarCollapsed(false, 'secCollisions');
+  $('railReview').onclick = () => setSidebarCollapsed(false, 'secReview');
+  $('railChecks').onclick = () => setSidebarCollapsed(false, 'secChecks');
+  $('railSearch').onclick = () => setSidebarCollapsed(false, 'searchInput');
+
+  // Progress popover
+  $('progressTrigger').onclick = (ev) => {
+    ev.stopPropagation();
+    $('progressPopover').classList.toggle('hidden');
+  };
+  document.addEventListener('click', (ev) => {
+    if (!ev.target.closest('.progress-anchor')) {
+      $('progressPopover').classList.add('hidden');
+    }
+  });
+  $('btnClearStatusFilter').onclick = () => {
+    state.filterStatus = 'all';
+    renderStatusChip();
+    renderHeader();
     renderCanvas();
   };
-  $('btnViewGraphify').onclick = () => {
-    state.view = 'graphify';
-    $('btnViewGraphify').classList.add('active');
-    $('btnViewMindmap').classList.remove('active');
-    applyI18n();
-    renderCanvas();
-  };
+
+  $('btnSaveDirty').onclick = () => saveCurrentEditForm();
+  $('btnDiscardDirty').onclick = () => closeDetail(true);
 
   $('btnLang').onclick = () => {
-    state.lang = state.lang === 'cs' ? 'en' : 'cs';
+    state.lang = state.lang === 'en' ? 'cs' : 'en';
+    const langKey = `devmap.lang.${state.appState?.project?.name || 'default'}`;
+    localStorage.setItem(langKey, state.lang);
     applyI18n();
+    renderHeader();
     renderCanvas();
     if (state.selectedDetail) renderDetailPanel(state.selectedDetail);
   };
   $('btnTheme').onclick = () => {
     state.theme = state.theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', state.theme);
+    localStorage.setItem('devmap.theme', state.theme);
+    applyThemeAndPanels();
   };
 
   $('btnAddNode').onclick = () => openAddModal();
@@ -1030,7 +1552,8 @@
   $('chkShowArchived').onchange = (ev) => { state.showArchived = ev.target.checked; renderCanvas(); };
   $('chkExpandCode').onchange = (ev) => { state.expandAllCode = ev.target.checked; renderCanvas(); };
 
-  // Live SSE updates
+  window.addEventListener('resize', () => fitToView());
+
   function connectEvents() {
     const es = new EventSource('/api/events');
     es.addEventListener('connected', () => $('liveBadge').classList.remove('offline'));
@@ -1038,6 +1561,7 @@
     es.onerror = () => $('liveBadge').classList.add('offline');
   }
 
+  applyThemeAndPanels();
   applyI18n();
   refreshAll().then(connectEvents);
 })();

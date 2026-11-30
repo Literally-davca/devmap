@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   atomicWriteFile,
   parseFrontmatter,
@@ -10,6 +11,9 @@ import {
   validateNodeId
 } from './markdown.mjs';
 import { scanCodebase } from './scanner.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+export const SCHEMA_VERSION = 2;
 
 export const TYPE_TO_DIR = {
   module: 'modules',
@@ -147,16 +151,39 @@ export function loadProject(projectRoot) {
 
   const rawYaml = fs.readFileSync(projectYamlPath, 'utf8');
   const projectMeta = parseSimpleYaml(rawYaml);
-  const profile = ['public', 'private', 'hybrid'].includes(projectMeta.profile)
-    ? projectMeta.profile
+  const rawExposure = projectMeta.exposure || projectMeta.profile;
+  const exposure = ['public', 'private', 'hybrid'].includes(rawExposure)
+    ? rawExposure
     : 'hybrid';
-  const defaultZone = defaultZoneForProfile(profile);
+  const rawSource = projectMeta.source_visibility;
+  const source_visibility = ['open-source', 'source-available', 'closed'].includes(rawSource)
+    ? rawSource
+    : !projectMeta.exposure && projectMeta.profile === 'public'
+      ? 'open-source'
+      : 'closed';
+  const defaultLicense =
+    source_visibility === 'open-source'
+      ? 'MIT'
+      : source_visibility === 'source-available'
+        ? 'Custom'
+        : 'Proprietary';
+  const license = projectMeta.license ? String(projectMeta.license) : defaultLicense;
+  const devmap_lang = projectMeta.devmap_lang ? String(projectMeta.devmap_lang) : 'en';
+  const defaultZone = defaultZoneForProfile(exposure);
   const languages = asStringArray(projectMeta.languages);
+  const defaultGit =
+    source_visibility === 'open-source' || source_visibility === 'source-available' || exposure !== 'private'
+      ? 'ignore'
+      : 'commit';
   const project = {
     name: String(projectMeta.name || path.basename(projectRoot)),
-    profile,
+    exposure,
+    profile: exposure,
+    source_visibility,
+    license,
+    devmap_lang,
     languages: languages.length > 0 ? languages : ['en'],
-    git_policy: projectMeta.git_policy ? String(projectMeta.git_policy) : profile === 'private' ? 'commit' : 'ignore',
+    git_policy: projectMeta.git_policy ? String(projectMeta.git_policy) : defaultGit,
     external_repos: Array.isArray(projectMeta.external_repos) ? projectMeta.external_repos : []
   };
 
@@ -371,8 +398,8 @@ export function runChecks(projectRoot) {
     }
   }
 
-  // 3. Security zone boundary checks (public/hybrid projects)
-  if (project.profile === 'public' || project.profile === 'hybrid') {
+  // 3. Security zone boundary checks (public/hybrid exposure)
+  if (project.exposure === 'public' || project.exposure === 'hybrid') {
     const resolvedSecurityLinks = new Set();
     for (const n of nodes) {
       if (n.type === 'collision' && n.collision_type === 'security' && n.status === 'resolved') {
@@ -484,6 +511,24 @@ export function runChecks(projectRoot) {
           message: `Feature "${n.id}" is "${n.status}" in multi-language project (${project.languages.join(',')}) without i18n_checked: true.`
         });
       }
+    }
+  }
+
+  // 7. Open-source / source-available .gitignore protection
+  if (project.source_visibility === 'open-source' || project.source_visibility === 'source-available') {
+    const gitignorePath = path.join(projectRoot, '.gitignore');
+    let hasIgnore = false;
+    if (fs.existsSync(gitignorePath)) {
+      const giLines = fs.readFileSync(gitignorePath, 'utf8').split(/\r?\n/).map((l) => l.trim());
+      hasIgnore = giLines.includes('.devmap/') || giLines.includes('.devmap');
+    }
+    if (!hasIgnore) {
+      issues.push({
+        level: 'warning',
+        code: 'OPEN_SOURCE_GITIGNORE',
+        nodeId: null,
+        message: `Project is ${project.source_visibility} (${project.license}) without .devmap/ in .gitignore.`
+      });
     }
   }
 
@@ -709,58 +754,9 @@ export function decideCollision(projectRoot, id, decision) {
   throw err;
 }
 
-export function initProject(projectRoot, options = {}, engineDir = '') {
-  const devmapDir = path.join(projectRoot, '.devmap');
-  fs.mkdirSync(devmapDir, { recursive: true });
-  for (const dir of Object.values(TYPE_TO_DIR)) {
-    fs.mkdirSync(path.join(devmapDir, dir), { recursive: true });
-  }
-
-  const profile = ['public', 'private', 'hybrid'].includes(options.profile)
-    ? options.profile
-    : 'hybrid';
-  const name = String(options.name || path.basename(projectRoot));
-  const languages = Array.isArray(options.languages) && options.languages.length > 0
-    ? options.languages
-    : ['cs', 'en'];
-  const gitPolicy =
-    options.gitPolicy === 'commit' || options.gitPolicy === 'ignore'
-      ? options.gitPolicy
-      : profile === 'private'
-        ? 'commit'
-        : 'ignore';
-
-  const projectYamlPath = path.join(devmapDir, 'project.yaml');
-  if (!fs.existsSync(projectYamlPath) || options.force) {
-    const yamlContent = stringifySimpleYaml({
-      name,
-      profile,
-      languages,
-      git_policy: gitPolicy,
-      external_repos: []
-    });
-    atomicWriteFile(projectYamlPath, yamlContent);
-  }
-
-  const conceptPath = path.join(devmapDir, 'concept.md');
-  if (!fs.existsSync(conceptPath)) {
-    const fm = {
-      id: 'concept',
-      type: 'concept',
-      title: `${name} — Concept`,
-      summary: 'Core loop, MVP scope, architecture mode, and external API constraints.',
-      status: 'active',
-      zone: defaultZoneForProfile(profile),
-      links: [],
-      code_refs: [],
-      updated_at: new Date().toISOString()
-    };
-    const body = `## Purpose & Audience\n-\n\n## Core Loop\n-\n\n## MVP vs. Next Phases\n### MVP\n-\n\n### Later\n-\n\n## Architecture Mode\n- Sync: offline-first / online-only\n- Collaboration: solo / group\n\n## External APIs, Limits & Costs\n-\n`;
-    atomicWriteFile(conceptPath, stringifyFrontmatter(fm, body));
-  }
-
-  // Write thin cross-platform launchers
-  const escapedEngineCli = path.join(engineDir, 'cli.mjs');
+function buildLauncherScripts(engineDir) {
+  const resolvedEngineDir = engineDir || __dirname;
+  const escapedEngineCli = path.join(resolvedEngineDir, 'cli.mjs');
   const cmdContent = `@echo off
 @chcp 65001 >nul
 setlocal
@@ -780,7 +776,6 @@ echo DevMap engine not found. Run install.mjs in the devmap repo.
 pause
 exit /b 1
 `;
-  atomicWriteFile(path.join(devmapDir, 'open.cmd'), cmdContent.replace(/\r?\n/g, '\r\n'));
 
   const posixCli = escapedEngineCli.replace(/\\/g, '/');
   const shContent = `#!/usr/bin/env bash
@@ -795,6 +790,15 @@ if [ -f "$HOME/.devmap/home.txt" ]; then
 fi
 exec node "${posixCli}" open --root "$PROJECT_ROOT" "$@"
 `;
+  return {
+    cmdContent: cmdContent.replace(/\r?\n/g, '\r\n'),
+    shContent
+  };
+}
+
+function writeLaunchers(devmapDir, engineDir) {
+  const { cmdContent, shContent } = buildLauncherScripts(engineDir);
+  atomicWriteFile(path.join(devmapDir, 'open.cmd'), cmdContent);
   const cmdShPath = path.join(devmapDir, 'open.command');
   atomicWriteFile(cmdShPath, shContent);
   try {
@@ -802,6 +806,80 @@ exec node "${posixCli}" open --root "$PROJECT_ROOT" "$@"
   } catch {
     // chmod is a no-op on Windows
   }
+}
+
+export function initProject(projectRoot, options = {}, engineDir = '') {
+  const devmapDir = path.join(projectRoot, '.devmap');
+  fs.mkdirSync(devmapDir, { recursive: true });
+  for (const dir of Object.values(TYPE_TO_DIR)) {
+    fs.mkdirSync(path.join(devmapDir, dir), { recursive: true });
+  }
+
+  const rawExp = options.exposure || options.profile;
+  const exposure = ['public', 'private', 'hybrid'].includes(rawExp) ? rawExp : 'hybrid';
+  const sourceVisibility = ['open-source', 'source-available', 'closed'].includes(options.sourceVisibility)
+    ? options.sourceVisibility
+    : !options.exposure && options.profile === 'public'
+      ? 'open-source'
+      : 'closed';
+  const defaultLicense =
+    sourceVisibility === 'open-source'
+      ? 'MIT'
+      : sourceVisibility === 'source-available'
+        ? 'Custom'
+        : 'Proprietary';
+  const license = options.license ? String(options.license) : defaultLicense;
+  const devmapLang = options.devmapLang ? String(options.devmapLang) : 'en';
+  const name = String(options.name || path.basename(projectRoot));
+  const languages = Array.isArray(options.languages) && options.languages.length > 0
+    ? options.languages
+    : ['en'];
+  const gitPolicy =
+    options.gitPolicy === 'commit' || options.gitPolicy === 'ignore'
+      ? options.gitPolicy
+      : sourceVisibility === 'open-source' || sourceVisibility === 'source-available' || exposure !== 'private'
+        ? 'ignore'
+        : 'commit';
+
+  const projectYamlPath = path.join(devmapDir, 'project.yaml');
+  if (!fs.existsSync(projectYamlPath) || options.force) {
+    const yamlContent = stringifySimpleYaml({
+      schema_version: SCHEMA_VERSION,
+      name,
+      exposure,
+      source_visibility: sourceVisibility,
+      license,
+      devmap_lang: devmapLang,
+      languages,
+      git_policy: gitPolicy,
+      external_repos: []
+    });
+    atomicWriteFile(projectYamlPath, yamlContent);
+  }
+
+  const conceptPath = path.join(devmapDir, 'concept.md');
+  if (!fs.existsSync(conceptPath)) {
+    const isCs = devmapLang.toLowerCase().startsWith('cs');
+    const fm = {
+      id: 'concept',
+      type: 'concept',
+      title: isCs ? `${name} — Koncept` : `${name} — Concept`,
+      summary: isCs
+        ? 'Hlavní smyčka, rozsah MVP, režim architektury a limity externích API.'
+        : 'Core loop, MVP scope, architecture mode, and external API constraints.',
+      status: 'active',
+      zone: defaultZoneForProfile(exposure),
+      links: [],
+      code_refs: [],
+      updated_at: new Date().toISOString()
+    };
+    const body = isCs
+      ? `## Účel & Cílová skupina\n-\n\n## Core Loop\n-\n\n## MVP vs. Další fáze\n### MVP\n-\n\n### Později\n-\n\n## Režim architektury\n- Sync: offline-first / online-only\n- Spolupráce: solo / group\n\n## Externí API, Limity & Náklady\n-\n`
+      : `## Purpose & Audience\n-\n\n## Core Loop\n-\n\n## MVP vs. Next Phases\n### MVP\n-\n\n### Later\n-\n\n## Architecture Mode\n- Sync: offline-first / online-only\n- Collaboration: solo / group\n\n## External APIs, Limits & Costs\n-\n`;
+    atomicWriteFile(conceptPath, stringifyFrontmatter(fm, body));
+  }
+
+  writeLaunchers(devmapDir, engineDir);
 
   if (gitPolicy === 'ignore') {
     const gitignorePath = path.join(projectRoot, '.gitignore');
@@ -818,4 +896,221 @@ exec node "${posixCli}" open --root "$PROJECT_ROOT" "$@"
 
   const graph = syncGraph(projectRoot, { scan: true, full: Boolean(options.full) });
   return { projectRoot, graph };
+}
+
+function normalizeEol(s) {
+  return String(s || '').replace(/\r\n/g, '\n');
+}
+
+export function migrateProject(projectRoot, options = {}, engineDir = '') {
+  const devmapDir = path.join(projectRoot, '.devmap');
+  const projectYamlPath = path.join(devmapDir, 'project.yaml');
+  if (!fs.existsSync(projectYamlPath)) {
+    const err = new Error(`No .devmap/project.yaml found in ${projectRoot}. Run "devmap init" first.`);
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const dryRun = Boolean(options.dryRun);
+  const pendingWrites = [];
+  let unchangedCount = 0;
+
+  // 1. project.yaml upgrade (preserve custom keys, migrate profile -> exposure)
+  const rawYaml = fs.readFileSync(projectYamlPath, 'utf8');
+  const rawMeta = parseSimpleYaml(rawYaml);
+  const rawExposure = rawMeta.exposure || rawMeta.profile;
+  const exposure = ['public', 'private', 'hybrid'].includes(rawExposure) ? rawExposure : 'hybrid';
+  const sourceVisibility = ['open-source', 'source-available', 'closed'].includes(rawMeta.source_visibility)
+    ? rawMeta.source_visibility
+    : !rawMeta.exposure && rawMeta.profile === 'public'
+      ? 'open-source'
+      : 'closed';
+  const defaultLicense =
+    sourceVisibility === 'open-source'
+      ? 'MIT'
+      : sourceVisibility === 'source-available'
+        ? 'Custom'
+        : 'Proprietary';
+  const license = rawMeta.license ? String(rawMeta.license) : defaultLicense;
+  const devmapLang = rawMeta.devmap_lang ? String(rawMeta.devmap_lang) : 'en';
+  const languages = asStringArray(rawMeta.languages);
+  const gitPolicy = rawMeta.git_policy
+    ? String(rawMeta.git_policy)
+    : sourceVisibility === 'open-source' || sourceVisibility === 'source-available' || exposure !== 'private'
+      ? 'ignore'
+      : 'commit';
+
+  const upgradedMeta = {
+    ...rawMeta,
+    schema_version: SCHEMA_VERSION,
+    name: String(rawMeta.name || path.basename(projectRoot)),
+    exposure,
+    source_visibility: sourceVisibility,
+    license,
+    devmap_lang: devmapLang,
+    languages: languages.length > 0 ? languages : ['en'],
+    git_policy: gitPolicy,
+    external_repos: Array.isArray(rawMeta.external_repos) ? rawMeta.external_repos : []
+  };
+  delete upgradedMeta.profile;
+
+  const yamlKeyOrder = [
+    'schema_version',
+    'name',
+    'exposure',
+    'source_visibility',
+    'license',
+    'devmap_lang',
+    'languages',
+    'git_policy',
+    'external_repos'
+  ];
+  const nextYaml = stringifySimpleYaml(upgradedMeta, yamlKeyOrder);
+  if (normalizeEol(nextYaml) !== normalizeEol(rawYaml)) {
+    pendingWrites.push({ rel: 'project.yaml', absPath: projectYamlPath, content: nextYaml, existed: true });
+  } else {
+    unchangedCount++;
+  }
+
+  // 2. Existing .md files normalization (lossless: keeps body + all custom frontmatter)
+  const defaultZone = defaultZoneForProfile(exposure);
+  const mdEntries = [];
+  const conceptPath = path.join(devmapDir, 'concept.md');
+  if (fs.existsSync(conceptPath)) {
+    mdEntries.push({ rel: 'concept.md', absPath: conceptPath, type: 'concept', id: 'concept' });
+  }
+  const designPath = path.join(devmapDir, 'design.md');
+  if (fs.existsSync(designPath)) {
+    mdEntries.push({ rel: 'design.md', absPath: designPath, type: 'design', id: 'design' });
+  }
+  for (const [type, subdir] of Object.entries(TYPE_TO_DIR)) {
+    const dirPath = path.join(devmapDir, subdir);
+    if (!fs.existsSync(dirPath)) continue;
+    for (const file of fs.readdirSync(dirPath).filter((f) => f.endsWith('.md')).sort()) {
+      mdEntries.push({
+        rel: `${subdir}/${file}`,
+        absPath: path.join(dirPath, file),
+        type,
+        id: file.replace(/\.md$/, '')
+      });
+    }
+  }
+
+  for (const entry of mdEntries) {
+    const existingRaw = fs.readFileSync(entry.absPath, 'utf8');
+    const { data, body } = parseFrontmatter(existingRaw);
+    const nodeType = VALID_TYPES.has(data.type) ? data.type : entry.type;
+    const nodeId = String(data.id || entry.id);
+
+    let status = data.status ? String(data.status) : '';
+    if (nodeType === 'collision') {
+      if (!VALID_COLLISION_STATUSES.has(status)) status = 'open';
+    } else if (nodeType === 'feature' || nodeType === 'fix') {
+      if (!VALID_WORK_STATUSES.has(status)) status = 'idea';
+    } else if (!status) {
+      status = 'active';
+    }
+
+    const nextFm = {
+      ...data,
+      id: nodeId,
+      type: nodeType,
+      title: String(data.title || nodeId),
+      summary: String(data.summary || data.title || nodeId),
+      status,
+      zone: VALID_ZONES.has(data.zone) ? data.zone : defaultZone,
+      links: asStringArray(data.links),
+      code_refs: asStringArray(data.code_refs)
+    };
+    if (nodeType === 'feature' || nodeType === 'fix') {
+      nextFm.implemented_in = asStringArray(data.implemented_in);
+    }
+    if (nodeType === 'collision') {
+      nextFm.severity = data.severity === 'warning' ? 'warning' : 'blocker';
+      nextFm.collision_type = data.collision_type ? String(data.collision_type) : 'technical';
+      nextFm.affects = asStringArray(data.affects);
+      nextFm.options = normalizeOptions(data.options);
+    }
+
+    const nextMd = stringifyFrontmatter(nextFm, body);
+    if (normalizeEol(nextMd) !== normalizeEol(existingRaw)) {
+      pendingWrites.push({ rel: entry.rel, absPath: entry.absPath, content: nextMd, existed: true });
+    } else {
+      unchangedCount++;
+    }
+  }
+
+  // 3. Launchers refresh
+  const { cmdContent, shContent } = buildLauncherScripts(engineDir || __dirname);
+  const openCmdPath = path.join(devmapDir, 'open.cmd');
+  const openShPath = path.join(devmapDir, 'open.command');
+  const existingCmd = fs.existsSync(openCmdPath) ? fs.readFileSync(openCmdPath, 'utf8') : null;
+  const existingSh = fs.existsSync(openShPath) ? fs.readFileSync(openShPath, 'utf8') : null;
+
+  if (existingCmd === null || normalizeEol(existingCmd) !== normalizeEol(cmdContent)) {
+    pendingWrites.push({ rel: 'open.cmd', absPath: openCmdPath, content: cmdContent, existed: existingCmd !== null });
+  } else {
+    unchangedCount++;
+  }
+  if (existingSh === null || normalizeEol(existingSh) !== normalizeEol(shContent)) {
+    pendingWrites.push({
+      rel: 'open.command',
+      absPath: openShPath,
+      content: shContent,
+      existed: existingSh !== null,
+      chmod: 0o755
+    });
+  } else {
+    unchangedCount++;
+  }
+
+  const changedFiles = pendingWrites.map((w) => w.rel);
+  if (dryRun) {
+    return {
+      schemaVersion: SCHEMA_VERSION,
+      dryRun: true,
+      backupDir: null,
+      changedFiles,
+      unchangedCount
+    };
+  }
+
+  for (const dir of Object.values(TYPE_TO_DIR)) {
+    fs.mkdirSync(path.join(devmapDir, dir), { recursive: true });
+  }
+
+  let backupDir = null;
+  if (pendingWrites.length > 0) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const backupsRoot = path.join(devmapDir, '.backups');
+    fs.mkdirSync(backupsRoot, { recursive: true });
+    atomicWriteFile(path.join(backupsRoot, '.gitignore'), '*\n');
+    backupDir = path.join(backupsRoot, stamp);
+
+    for (const w of pendingWrites) {
+      if (w.existed && fs.existsSync(w.absPath)) {
+        const bTarget = path.join(backupDir, w.rel);
+        fs.mkdirSync(path.dirname(bTarget), { recursive: true });
+        fs.copyFileSync(w.absPath, bTarget);
+      }
+      atomicWriteFile(w.absPath, w.content);
+      if (w.chmod) {
+        try {
+          fs.chmodSync(w.absPath, w.chmod);
+        } catch {
+          // chmod is a no-op on Windows
+        }
+      }
+    }
+  }
+
+  const graph = syncGraph(projectRoot, { scan: true });
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    dryRun: false,
+    backupDir: backupDir ? path.relative(projectRoot, backupDir).split(path.sep).join('/') : null,
+    changedFiles,
+    unchangedCount,
+    graph
+  };
 }

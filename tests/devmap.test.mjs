@@ -11,6 +11,7 @@ import {
   createNodeFile,
   decideCollision,
   initProject,
+  migrateProject,
   runChecks,
   syncGraph,
   updateNodeFile
@@ -20,7 +21,7 @@ import {
   stringifyFrontmatter,
   validateNodeId
 } from '../engine/markdown.mjs';
-import { queryContext, queryFind, queryHistory, queryImpact, queryStatus } from '../engine/queries.mjs';
+import { queryBlueprint, queryContext, queryFind, queryHistory, queryImpact, queryStatus } from '../engine/queries.mjs';
 import { scanCodebase } from '../engine/scanner.mjs';
 import { startServer } from '../engine/server.mjs';
 import {
@@ -589,4 +590,185 @@ test('updater installOrUpdate clones, detects dirty trees, and upgrades across G
     await new Promise((r) => srv.close(r));
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('exposure, source_visibility, license, devmap_lang defaults and OPEN_SOURCE_GITIGNORE check', () => {
+  const dir = makeTempDir('devmap-exp-');
+  try {
+    const res = initProject(
+      dir,
+      {
+        name: 'OssApp',
+        exposure: 'public',
+        sourceVisibility: 'open-source',
+        license: 'Apache-2.0',
+        languages: ['en']
+      },
+      path.join(REPO_ROOT, 'engine')
+    );
+    assert.equal(res.graph.project.exposure, 'public');
+    assert.equal(res.graph.project.source_visibility, 'open-source');
+    assert.equal(res.graph.project.license, 'Apache-2.0');
+    assert.equal(res.graph.project.devmap_lang, 'en');
+
+    const statusOut = queryStatus(dir).text;
+    assert.ok(statusOut.includes('exposure=public'));
+    assert.ok(statusOut.includes('source=open-source(Apache-2.0)'));
+    assert.ok(statusOut.includes('lang=en'));
+
+    // Remove .devmap/ from .gitignore to trigger OPEN_SOURCE_GITIGNORE warning
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\n', 'utf8');
+    const chk = runChecks(dir);
+    assert.ok(chk.issues.some((i) => i.code === 'OPEN_SOURCE_GITIGNORE'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('queryBlueprint, CLI blueprint, and MCP devmap_blueprint summarize buckets and external repos', async () => {
+  const root = makeTempDir('devmap-bp-');
+  const mainDir = path.join(root, 'main');
+  const extDir = path.join(root, 'worker');
+  try {
+    fs.mkdirSync(path.join(mainDir, 'src', 'auth'), { recursive: true });
+    fs.mkdirSync(path.join(extDir, 'src'), { recursive: true });
+    fs.writeFileSync(
+      path.join(mainDir, 'src', 'auth', 'login.ts'),
+      `export function loginUser(u: string) {\n  return u;\n}\napp.post('/auth/login', () => loginUser('x'));\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(extDir, 'src', 'jobs.ts'),
+      `export function enqueueJob(name: string) {\n  return name;\n}\n`,
+      'utf8'
+    );
+
+    initProject(mainDir, { name: 'BpApp', exposure: 'hybrid' }, path.join(REPO_ROOT, 'engine'));
+    const yamlPath = path.join(mainDir, '.devmap', 'project.yaml');
+    const rawYaml = fs.readFileSync(yamlPath, 'utf8');
+    fs.writeFileSync(
+      yamlPath,
+      rawYaml.replace('external_repos: []', `external_repos:\n  - alias: worker\n    path: ../worker`),
+      'utf8'
+    );
+    syncGraph(mainDir, { scan: true, full: true });
+
+    const bpAll = queryBlueprint(mainDir);
+    assert.ok(bpAll.text.includes('src/auth'));
+    assert.ok(bpAll.text.includes('@worker/src'));
+    assert.ok(bpAll.text.includes('POST /auth/login'));
+
+    const cliBp = execFileSync('node', [CLI_PATH, 'blueprint', '--repo', 'worker', '--root', mainDir], {
+      encoding: 'utf8'
+    });
+    assert.ok(cliBp.includes('@worker/src'));
+    assert.ok(!cliBp.includes('POST /auth/login'));
+
+    // MCP devmap_blueprint
+    const child = spawn('node', [MCP_PATH], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const responses = [];
+    let outBuf = '';
+    child.stdout.on('data', (chunk) => {
+      outBuf += chunk.toString('utf8');
+      const lines = outBuf.split('\n');
+      outBuf = lines.pop() || '';
+      for (const l of lines) if (l.trim()) responses.push(JSON.parse(l));
+    });
+    child.stdin.write(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'devmap_blueprint', arguments: { root: mainDir } }
+      }) + '\n'
+    );
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('MCP blueprint timeout')), 4000);
+      const check = setInterval(() => {
+        if (responses.length >= 1) {
+          clearTimeout(timer);
+          clearInterval(check);
+          resolve();
+        }
+      }, 25);
+    });
+    child.kill();
+    assert.ok(responses[0].result.content[0].text.includes('BLUEPRINT: BpApp'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('migrateProject losslessly upgrades v0.1 .devmap/, creates backup, preserves notes/body, and is idempotent', () => {
+  const dir = makeTempDir('devmap-mig-');
+  try {
+    fs.mkdirSync(path.join(dir, '.devmap', 'features'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '.devmap', 'project.yaml'),
+      `name: LegacyApp\nprofile: public\nlanguages:\n  - cs\n  - en\ncustom_flag: keep-me\n`,
+      'utf8'
+    );
+    const oldFeatPath = path.join(dir, '.devmap', 'features', 'feat-legacy.md');
+    fs.writeFileSync(
+      oldFeatPath,
+      `---\nid: feat-legacy\ntitle: "Stará funkce"\nstatus: done\ndone_note: "Ověřeno zákazníkem"\ncustom_owner: david\n---\n\n## Cíle\nZachovat celý český text beze ztráty.\n`,
+      'utf8'
+    );
+
+    // 1. Dry run leaves disk untouched
+    const dry = migrateProject(dir, { dryRun: true }, path.join(REPO_ROOT, 'engine'));
+    assert.equal(dry.dryRun, true);
+    assert.ok(dry.changedFiles.includes('project.yaml'));
+    assert.ok(dry.changedFiles.includes('features/feat-legacy.md'));
+    assert.equal(dry.backupDir, null);
+    assert.ok(fs.readFileSync(path.join(dir, '.devmap', 'project.yaml'), 'utf8').includes('profile: public'));
+
+    // 2. Real migration via CLI
+    const cliMig = execFileSync('node', [CLI_PATH, 'migrate', '--root', dir], { encoding: 'utf8' });
+    assert.ok(cliMig.includes('Migrated .devmap/ to schema v2'));
+
+    const newYaml = fs.readFileSync(path.join(dir, '.devmap', 'project.yaml'), 'utf8');
+    assert.ok(newYaml.includes('schema_version: 2'));
+    assert.ok(newYaml.includes('exposure: public'));
+    assert.ok(newYaml.includes('source_visibility: open-source'));
+    assert.ok(newYaml.includes('devmap_lang: en'));
+    assert.ok(newYaml.includes('custom_flag: keep-me'));
+    assert.ok(!newYaml.includes('profile:'));
+
+    const migratedFeat = parseFrontmatter(fs.readFileSync(oldFeatPath, 'utf8'));
+    assert.equal(migratedFeat.data.done_note, 'Ověřeno zákazníkem');
+    assert.equal(migratedFeat.data.custom_owner, 'david');
+    assert.equal(migratedFeat.data.zone, 'public');
+    assert.ok(migratedFeat.body.includes('Zachovat celý český text beze ztráty.'));
+
+    // Backup exists + .gitignore inside .backups
+    const backupsDir = path.join(dir, '.devmap', '.backups');
+    assert.ok(fs.existsSync(path.join(backupsDir, '.gitignore')));
+    const stampDirs = fs.readdirSync(backupsDir).filter((x) => x !== '.gitignore');
+    assert.equal(stampDirs.length, 1);
+    assert.ok(fs.existsSync(path.join(backupsDir, stampDirs[0], 'project.yaml')));
+    assert.ok(fs.existsSync(path.join(backupsDir, stampDirs[0], 'features', 'feat-legacy.md')));
+
+    // 3. Second migrate is a 0-change no-op
+    const second = migrateProject(dir, {}, path.join(REPO_ROOT, 'engine'));
+    assert.equal(second.changedFiles.length, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('UI assets default to English and expose 6 views, touchpad mode, collapsible rail, and closable detail', () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, 'engine', 'ui', 'index.html'), 'utf8');
+  const js = fs.readFileSync(path.join(REPO_ROOT, 'engine', 'ui', 'app.js'), 'utf8');
+
+  assert.ok(html.includes('<html lang="en"'));
+  for (const v of ['tree-h', 'tree-v', 'radial', 'zones', 'kanban', 'graphify']) {
+    assert.ok(html.includes(`data-view="${v}"`), `Missing view button ${v}`);
+  }
+  assert.ok(html.includes('id="sidebarRail"'));
+  assert.ok(html.includes('id="btnInputMode"'));
+  assert.ok(html.includes('id="progressPopover"'));
+  assert.ok(html.includes('detail-closed'));
+  assert.ok(js.includes('function fitToView()'));
+  assert.ok(js.includes("inputMode === 'mouse'"));
 });

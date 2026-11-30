@@ -1,11 +1,11 @@
 ---
 name: devmap-install
-description: Install DevMap from GitHub on a new machine or check and apply updates for all DevMap skills, rules, CLI, and plugins based on released GitHub versions. Use when installing DevMap, setting up skills across agents, or checking/updating DevMap to a newer release.
+description: Install DevMap from GitHub, update DevMap skills/engine to a newer GitHub release, and losslessly migrate existing project .devmap/ files (with automatic backup and zero data loss). Use when installing, updating DevMap, or upgrading an existing project's .devmap/ format.
 ---
 
-# DevMap Install & Update
+# DevMap Install, Update & Project Migration
 
-Install DevMap from GitHub or update installed skills, rules, plugin, and engine to the latest released version.
+Manage DevMap installation from GitHub, release updates, and lossless `.devmap/` project upgrades.
 
 ## Windows Rule
 Never invoke `npm` from PowerShell if script execution policy blocks `.ps1`. Use `node` and `git` directly (zero npm dependencies are required).
@@ -21,14 +21,27 @@ Never invoke `npm` from PowerShell if script execution policy blocks `.ps1`. Use
    (Add `--mcp` if the user wants the MCP server JSON snippet for Claude Desktop / ChatGPT MCP.)
 4. Verify with `node ~/.devmap/src/engine/cli.mjs version`.
 
-## Mode B: Check & Update Existing Install
+## Mode B: Update DevMap Engine, Skills & Plugins
 1. Check current vs. latest GitHub release without modifying files:
-   `devmap update --check` (or `node "<devmap-home>/engine/cli.mjs" update --check --repo <owner>/<repo>`).
+   `devmap update --check` (or `node "<devmap-home>/engine/cli.mjs" update --check --repo Literally-davca/devmap`).
 2. Report `currentVersion`, `latestVersion`, and release notes to the user.
 3. If an update is available and approved, run:
-   `devmap update` (this fetches tags, checks out the latest release, and re-runs `install.mjs` to refresh all 6 skills, `rules/AGENTS.md`, Antigravity plugin, and CLI shims).
-4. **Safety:** Never pass `--force` over a dirty working tree without explicit user approval—warn the user about uncommitted changes first.
+   `devmap update` (fetches tags, checks out latest release, refreshes all 7 skills, `rules/AGENTS.md`, Antigravity plugin, and CLI shims).
+   - **Safety:** Never pass `--force` over a dirty working tree without explicit user approval.
+
+## Mode C: Upgrade / Migrate Existing Project `.devmap/` Files (Lossless)
+When DevMap updates its schema/formatting or a project already has `.devmap/` from an older version:
+1. Preview what will change without modifying anything:
+   `devmap migrate --dry-run`
+2. Apply safely:
+   `devmap migrate` (or run `devmap update --migrate` directly inside the project).
+   - **Guaranteed lossless:** preserves every existing `.md` file, markdown body, `done_note`, `polish_note`, `rejected_reason`, `options`, and custom YAML keys.
+   - **Automatic backup:** copies original versions of any modified file into `.devmap/.backups/<timestamp>/` (with `.gitignore`) before writing.
+   - Upgrades `project.yaml` (`profile` → `exposure`, adds `schema_version`, `source_visibility`, `license`, `devmap_lang`), normalizes `.md` frontmatter formatting, refreshes `open.cmd`/`open.command`, and runs `devmap sync`.
 
 ## Post-Install Verification
 - Run `devmap version` (or `~/.devmap/bin/devmap.cmd version` on Windows).
-- In Antigravity, changes to skills/plugin load automatically on the next turn; the user can manage it via `[devmap](customization://devmap)`.
+- Always finish by showing the user a concise summary with:
+  1. The installed/updated **DevMap version** (`devmap version`),
+  2. All **available skills** and their levels/modes (`devmap-map`: `quick` | `standard` | `external`; `devmap-concept`: `exposure` + `source`; `devmap-plan`: `blocker` | `warning` + 4 collision types; `devmap-install`: `install` | `update` | `migrate`; plus `devmap`, `devmap-fix`, `devmap-design`),
+  3. In Antigravity, updated skills/plugin load automatically on the next turn; manage via `[devmap](customization://devmap)`.

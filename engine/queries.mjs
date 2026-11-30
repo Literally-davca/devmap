@@ -32,7 +32,7 @@ export function queryStatus(projectRoot) {
 
   const lines = [];
   lines.push(
-    `PROJECT: ${project.name} | profile=${project.profile} | langs=${project.languages.join(',')} | done=${doneCount}/${work.filter((w) => w.status !== 'rejected').length} | checks=${checks.errors}E/${checks.warnings}W`
+    `PROJECT: ${project.name} | exposure=${project.exposure} | source=${project.source_visibility}(${project.license}) | lang=${project.devmap_lang} | langs=${project.languages.join(',')} | done=${doneCount}/${work.filter((w) => w.status !== 'rejected').length} | checks=${checks.errors}E/${checks.warnings}W`
   );
   if (codeGraph?.stats) {
     lines.push(
@@ -412,4 +412,168 @@ export function queryHistory(projectRoot, query = '') {
     lines.push(`- ${n.id} (${n.type}/${n.status}): ${n.summary}${note ? ' | ' + note : ''}`);
   }
   return { text: lines.join('\n'), data: matches };
+}
+
+function getBucketForFile(fileKey) {
+  const parts = fileKey.split('/');
+  if (parts[0].startsWith('@')) {
+    if (parts.length <= 2) return `${parts[0]}/(root)`;
+    const second = ['src', 'app', 'packages', 'lib', 'server', 'client'].includes(parts[1]) && parts.length > 3
+      ? `${parts[1]}/${parts[2]}`
+      : parts[1];
+    return `${parts[0]}/${second}`;
+  }
+  if (parts.length === 1) return '(root)';
+  if (['src', 'app', 'packages', 'lib', 'server', 'client', 'apps', 'services'].includes(parts[0]) && parts.length > 2) {
+    return `${parts[0]}/${parts[1]}`;
+  }
+  return parts[0];
+}
+
+export function queryBlueprint(projectRoot, options = {}) {
+  const { project, nodes, codeGraph } = loadProject(projectRoot);
+  if (!codeGraph) {
+    return {
+      text: 'CODE_GRAPH missing. Run "devmap sync" first.',
+      data: { project, buckets: [], endpoints: [], tables: [], hubs: [], crossDeps: [] }
+    };
+  }
+
+  const repoFilter = options.repo ? String(options.repo).trim() : '';
+  const filterPrefix = repoFilter
+    ? repoFilter === 'local'
+      ? null
+      : (repoFilter.startsWith('@') ? repoFilter : `@${repoFilter}`) + '/'
+    : null;
+
+  const modules = nodes.filter((n) => n.type === 'module');
+  const bucketsMap = new Map();
+  const fileToBucket = new Map();
+
+  for (const [fk, fObj] of Object.entries(codeGraph.files || {})) {
+    if (repoFilter === 'local' && fk.startsWith('@')) continue;
+    if (filterPrefix && !fk.startsWith(filterPrefix)) continue;
+
+    const bucket = getBucketForFile(fk);
+    fileToBucket.set(fk, bucket);
+    if (!bucketsMap.has(bucket)) {
+      bucketsMap.set(bucket, {
+        bucket,
+        files: 0,
+        symbols: 0,
+        langs: new Set(),
+        topSymbols: [],
+        mappedModules: new Set()
+      });
+    }
+    const b = bucketsMap.get(bucket);
+    b.files++;
+    b.langs.add(fObj.lang);
+
+    for (const m of modules) {
+      const refs = [...m.code_refs, ...m.affects];
+      if (refs.some((r) => r.split('#')[0] === fk || r.startsWith(bucket))) {
+        b.mappedModules.add(`${m.id}[${m.zone}]`);
+      }
+    }
+  }
+
+  const endpoints = [];
+  const tables = [];
+  const hubs = [];
+
+  for (const sym of Object.values(codeGraph.symbols || {})) {
+    if (!fileToBucket.has(sym.file)) continue;
+    const bucket = fileToBucket.get(sym.file);
+    const b = bucketsMap.get(bucket);
+    b.symbols++;
+    b.topSymbols.push(sym);
+
+    if (sym.kind === 'endpoint') {
+      endpoints.push({ id: sym.id, loc: `${sym.file}:L${sym.startLine}-${sym.endLine}`, name: sym.name });
+    } else if (sym.kind === 'table' || sym.kind === 'view' || sym.kind === 'policy') {
+      tables.push({ id: sym.id, kind: sym.kind, loc: `${sym.file}:L${sym.startLine}-${sym.endLine}`, name: sym.name });
+    }
+    if ((sym.calledBy || []).length > 0) {
+      hubs.push({
+        id: sym.id,
+        loc: `${sym.file}:L${sym.startLine}-${sym.endLine}`,
+        calledBy: sym.calledBy.length,
+        calls: (sym.calls || []).length
+      });
+    }
+  }
+
+  hubs.sort((a, b) => b.calledBy - a.calledBy);
+
+  const crossCounts = new Map();
+  for (const e of codeGraph.edges || []) {
+    if (e.type !== 'imports') continue;
+    const bFrom = fileToBucket.get(e.from);
+    const bTo = fileToBucket.get(e.to);
+    if (!bFrom || !bTo || bFrom === bTo) continue;
+    const k = `${bFrom} -> ${bTo}`;
+    crossCounts.set(k, (crossCounts.get(k) || 0) + 1);
+  }
+  const crossDeps = [...crossCounts.entries()]
+    .map(([edge, count]) => ({ edge, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 20);
+
+  const buckets = [...bucketsMap.values()]
+    .sort((a, b) => b.files - a.files || a.bucket.localeCompare(b.bucket))
+    .map((b) => {
+      const top = b.topSymbols
+        .sort((x, y) => (y.calledBy?.length || 0) - (x.calledBy?.length || 0) || Number(y.exported) - Number(x.exported))
+        .slice(0, 3)
+        .map((s) => `${s.name}(L${s.startLine})`);
+      return {
+        bucket: b.bucket,
+        files: b.files,
+        symbols: b.symbols,
+        langs: [...b.langs],
+        mappedModules: [...b.mappedModules],
+        topSymbols: top
+      };
+    });
+
+  const lines = [];
+  lines.push(
+    `BLUEPRINT: ${project.name} | exposure=${project.exposure} | source=${project.source_visibility}(${project.license}) | lang=${project.devmap_lang}`
+  );
+  lines.push(`BUCKETS (${buckets.length}):`);
+  for (const b of buckets.slice(0, 25)) {
+    const modTag = b.mappedModules.length ? ` | mapped=${b.mappedModules.join(',')}` : ' | mapped=UNMAPPED';
+    const topTag = b.topSymbols.length ? ` | top=${b.topSymbols.join(',')}` : '';
+    lines.push(`- ${b.bucket}: ${b.files} files, ${b.symbols} syms [${b.langs.join(',')}]${modTag}${topTag}`);
+  }
+  if (endpoints.length > 0) {
+    lines.push(`\nENDPOINTS (${endpoints.length}, top 15):`);
+    for (const ep of endpoints.slice(0, 15)) {
+      lines.push(`- ${ep.loc} ${ep.name}`);
+    }
+  }
+  if (tables.length > 0) {
+    lines.push(`\nSQL_OBJECTS (${tables.length}, top 15):`);
+    for (const tb of tables.slice(0, 15)) {
+      lines.push(`- ${tb.loc} [${tb.kind}] ${tb.name}`);
+    }
+  }
+  if (hubs.length > 0) {
+    lines.push(`\nTOP_HUBS (top 10):`);
+    for (const h of hubs.slice(0, 10)) {
+      lines.push(`- ${h.loc} ${h.id} (calledBy:${h.calledBy}, calls:${h.calls})`);
+    }
+  }
+  if (crossDeps.length > 0) {
+    lines.push(`\nBUCKET_DEPS (top 15):`);
+    for (const d of crossDeps.slice(0, 15)) {
+      lines.push(`- ${d.edge} (${d.count})`);
+    }
+  }
+
+  return {
+    text: lines.join('\n'),
+    data: { project, buckets, endpoints, tables, hubs: hubs.slice(0, 15), crossDeps }
+  };
 }

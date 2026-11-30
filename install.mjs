@@ -8,7 +8,44 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = __dirname;
 const HOME = os.homedir();
 
-const SKILLS = ['devmap', 'devmap-concept', 'devmap-plan', 'devmap-fix', 'devmap-design', 'devmap-install'];
+const SKILLS = ['devmap', 'devmap-concept', 'devmap-map', 'devmap-plan', 'devmap-fix', 'devmap-design', 'devmap-install'];
+const SKILL_CATALOG = [
+  {
+    name: 'devmap',
+    summary: 'Core token-saving workflow (status, context, find, impact, sync, check, open)',
+    levels: null
+  },
+  {
+    name: 'devmap-concept',
+    summary: 'Project init & concept',
+    levels: 'exposure: public | hybrid | private; source: open-source | source-available | closed'
+  },
+  {
+    name: 'devmap-map',
+    summary: 'Codebase map & remap via zero-LLM blueprint',
+    levels: 'levels: quick | standard | external'
+  },
+  {
+    name: 'devmap-plan',
+    summary: 'Feature design & collision resolver',
+    levels: 'severity: blocker | warning; types: technical | security | architecture | product'
+  },
+  {
+    name: 'devmap-fix',
+    summary: 'Dedicated fixes/ branch with cross-links & auto-archive',
+    levels: null
+  },
+  {
+    name: 'devmap-design',
+    summary: 'design.md tokens & polishing functional_ok nodes',
+    levels: null
+  },
+  {
+    name: 'devmap-install',
+    summary: 'GitHub install, release update & lossless .devmap/ migration',
+    levels: 'modes: install | update | migrate'
+  }
+];
 const MARKER_FILE = '.devmap-managed.json';
 
 function readRepoVersion() {
@@ -172,7 +209,8 @@ function main() {
     }
   }
 
-  console.log(`DevMap installed from: ${REPO_ROOT}`);
+  const version = readRepoVersion();
+  console.log(`DevMap v${version} installed from: ${REPO_ROOT}`);
   console.log(`CLI launcher dir: ${binDir} (add to PATH to invoke "devmap" globally)`);
   console.log('\nTargets:');
   for (const r of results) {
@@ -181,6 +219,11 @@ function main() {
     } else {
       console.log(`  [CONFLICT] ${r.label}: ${r.reason}`);
     }
+  }
+
+  console.log('\nAvailable skills:');
+  for (const s of SKILL_CATALOG) {
+    console.log(`  - ${s.name}: ${s.summary}${s.levels ? ` [${s.levels}]` : ''}`);
   }
 
   if (flags.mcp) {

@@ -6,12 +6,14 @@ import {
   createNodeFile,
   decideCollision,
   initProject,
+  migrateProject,
   runChecks,
   syncGraph,
   updateNodeFile
 } from './graph.mjs';
 import { findProjectRoot } from './markdown.mjs';
 import {
+  queryBlueprint,
   queryContext,
   queryFind,
   queryHistory,
@@ -86,8 +88,9 @@ function printHelp() {
   console.log(`devmap - Token-saving architecture mind map, collision resolver & code graph
 
 Commands:
-  devmap init [--name N] [--profile public|private|hybrid] [--langs cs,en] [--git commit|ignore]
+  devmap init [--name N] [--exposure public|hybrid|private] [--source open-source|source-available|closed] [--license MIT] [--devmap-lang en|cs] [--langs en,cs] [--git commit|ignore]
   devmap status
+  devmap blueprint [--repo alias]
   devmap context <id>
   devmap find <query> [--kind function|class|endpoint|table] [--limit 15]
   devmap impact <symbol-or-file-or-node>
@@ -98,7 +101,8 @@ Commands:
   devmap set-status <id> <status> [--note "..."] [--option A] [--custom "..."] [--refs f#s] [--implemented f#s]
   devmap open [--port 4747] [--no-browser]
   devmap version
-  devmap update [--check] [--repo owner/repo] [--install-dir dir] [--force] [--targets ...] [--mcp]
+  devmap update [--check] [--migrate] [--repo owner/repo] [--install-dir dir] [--force] [--targets ...] [--mcp]
+  devmap migrate [--dry-run]
 Flags: --root <dir>  --json`);
 }
 
@@ -132,8 +136,15 @@ async function main() {
       targets: typeof flags.targets === 'string' ? flags.targets : undefined,
       mcp: Boolean(flags.mcp)
     });
+
+    let migration = null;
+    const maybeProjectRoot = flags.root ? path.resolve(String(flags.root)) : findProjectRoot(process.cwd());
+    if (flags.migrate && !flags.check && maybeProjectRoot) {
+      migration = migrateProject(maybeProjectRoot, { dryRun: false }, __dirname);
+    }
+
     if (flags.json) {
-      console.log(JSON.stringify(res, null, 2));
+      console.log(JSON.stringify({ ...res, migration }, null, 2));
       return;
     }
     if (res.action === 'check') {
@@ -146,9 +157,33 @@ async function main() {
       console.log(`DevMap is up to date (v${res.currentVersion}, ${res.repo}).`);
     } else if (res.action === 'installed') {
       console.log(`Installed DevMap v${res.version} from ${res.repo} -> ${res.installDir}`);
+      if (res.installOut) console.log(`\n${res.installOut}`);
     } else if (res.action === 'updated') {
       console.log(`Updated DevMap v${res.fromVersion} -> v${res.toVersion} (${res.repo})`);
       if (res.release?.notes) console.log(`Notes:\n${res.release.notes}`);
+      if (res.installOut) console.log(`\n${res.installOut}`);
+      if (maybeProjectRoot && !migration) {
+        console.log('Hint: Run "devmap migrate" to upgrade .devmap/ files in this project.');
+      }
+    }
+    if (migration) {
+      console.log(
+        `Migrated .devmap/ (schema v${migration.schemaVersion}): ${migration.changedFiles.length} updated, ${migration.unchangedCount} unchanged${migration.backupDir ? `, backup=${migration.backupDir}` : ''}`
+      );
+    }
+    return;
+  }
+
+  if (cmd === 'migrate') {
+    const root = resolveRoot(flags);
+    const res = migrateProject(root, { dryRun: Boolean(flags['dry-run']) }, __dirname);
+    if (flags.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      const prefix = res.dryRun ? 'DRY RUN (no files changed)' : `Migrated .devmap/ to schema v${res.schemaVersion}`;
+      console.log(`${prefix}: ${res.changedFiles.length} changed, ${res.unchangedCount} unchanged`);
+      for (const f of res.changedFiles) console.log(`- ${f}`);
+      if (res.backupDir) console.log(`Backup saved in: ${res.backupDir}`);
     }
     return;
   }
@@ -159,7 +194,11 @@ async function main() {
       root,
       {
         name: flags.name,
+        exposure: flags.exposure,
         profile: flags.profile,
+        sourceVisibility: flags.source,
+        license: flags.license,
+        devmapLang: flags['devmap-lang'],
         languages: splitListFlag(flags.langs),
         gitPolicy: flags.git,
         force: Boolean(flags.force),
@@ -171,7 +210,7 @@ async function main() {
       console.log(JSON.stringify({ ok: true, root: res.projectRoot, stats: res.graph.stats }, null, 2));
     } else {
       console.log(
-        `Initialized .devmap/ in ${res.projectRoot} (profile=${res.graph.project.profile}, git=${res.graph.project.git_policy}, files=${res.graph.codeStats?.files ?? 0}, symbols=${res.graph.codeStats?.symbols ?? 0})`
+        `Initialized .devmap/ in ${res.projectRoot} (exposure=${res.graph.project.exposure}, source=${res.graph.project.source_visibility}/${res.graph.project.license}, lang=${res.graph.project.devmap_lang}, git=${res.graph.project.git_policy}, files=${res.graph.codeStats?.files ?? 0}, symbols=${res.graph.codeStats?.symbols ?? 0})`
       );
     }
     return;
@@ -181,6 +220,12 @@ async function main() {
 
   if (cmd === 'status') {
     const res = queryStatus(root);
+    console.log(flags.json ? JSON.stringify(res.data, null, 2) : res.text);
+    return;
+  }
+
+  if (cmd === 'blueprint') {
+    const res = queryBlueprint(root, { repo: typeof flags.repo === 'string' ? flags.repo : undefined });
     console.log(flags.json ? JSON.stringify(res.data, null, 2) : res.text);
     return;
   }

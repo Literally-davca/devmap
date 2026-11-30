@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="cs" data-theme="dark">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DevMap — Mind Mapa &amp; Graphify</title>
+  <title>DevMap — Architecture Mind Map &amp; Code Graph</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -12,98 +12,140 @@
       <div class="brand">
         <span class="brand-dot"></span>
         <strong id="projectName">DevMap</strong>
-        <span id="profileBadge" class="badge badge-zone">HYBRID</span>
+        <span id="exposureBadge" class="badge badge-info">HYBRID</span>
+        <span id="sourceBadge" class="badge badge-zone">CLOSED · Proprietary</span>
       </div>
-      <div class="view-switch" role="tablist">
-        <button id="btnViewMindmap" class="tab-btn active" data-i18n="viewMindmap">Mind Mapa</button>
-        <button id="btnViewGraphify" class="tab-btn" data-i18n="viewGraphify">Síť kódu (Graphify)</button>
+      <div class="view-switch" id="viewSwitch" role="tablist">
+        <button class="tab-btn active" data-view="tree-h" data-i18n="viewTreeH">Tree ↔</button>
+        <button class="tab-btn" data-view="tree-v" data-i18n="viewTreeV">Tree ↕</button>
+        <button class="tab-btn" data-view="radial" data-i18n="viewRadial">Radial</button>
+        <button class="tab-btn" data-view="zones" data-i18n="viewZones">Zones</button>
+        <button class="tab-btn" data-view="kanban" data-i18n="viewKanban">Kanban</button>
+        <button class="tab-btn" data-view="graphify" data-i18n="viewGraphify">Graphify</button>
       </div>
     </div>
 
     <div class="topbar-center">
-      <div class="progress-wrap" id="progressWrap" title="Progress">
-        <div class="progress-bar">
-          <div id="progDone" class="prog-seg prog-done" style="width:0%"></div>
-          <div id="progPolish" class="prog-seg prog-polish" style="width:0%"></div>
-          <div id="progReview" class="prog-seg prog-review" style="width:0%"></div>
-          <div id="progActive" class="prog-seg prog-active" style="width:0%"></div>
-        </div>
-        <span id="progressText" class="progress-text">0%</span>
+      <div class="progress-anchor">
+        <button type="button" id="progressTrigger" class="progress-wrap" aria-expanded="false">
+          <span id="progressText" class="progress-text">Done 0/0</span>
+          <div class="progress-bar">
+            <div id="progDone" class="prog-seg prog-done" style="width:0%"></div>
+            <div id="progPolish" class="prog-seg prog-polish" style="width:0%"></div>
+            <div id="progReview" class="prog-seg prog-review" style="width:0%"></div>
+            <div id="progActive" class="prog-seg prog-active" style="width:0%"></div>
+            <div id="progBlocked" class="prog-seg prog-blocked" style="width:0%"></div>
+          </div>
+          <span class="caret">▾</span>
+        </button>
+        <div id="progressPopover" class="progress-popover hidden"></div>
       </div>
     </div>
 
     <div class="topbar-right">
-      <button id="btnAddNode" class="btn btn-primary" data-i18n="addBtn">+ Přidat</button>
-      <button id="btnRescan" class="btn btn-secondary" data-i18n="rescanBtn">Rescan kódu</button>
-      <button id="btnLang" class="btn btn-ghost" title="CZ / EN">CZ</button>
+      <button id="btnAddNode" class="btn btn-primary" data-i18n="addBtn">+ Add</button>
+      <button id="btnRescan" class="btn btn-secondary" data-i18n="rescanBtn">Rescan</button>
+      <button id="btnLang" class="btn btn-ghost" title="EN / CZ">EN</button>
       <button id="btnTheme" class="btn btn-ghost" title="Theme">☀︎/☾</button>
       <span id="liveBadge" class="live-badge" title="Live SSE">● LIVE</span>
     </div>
   </header>
 
-  <main class="workspace">
-    <aside class="sidebar">
-      <div class="sidebar-block">
-        <input id="searchInput" class="input" type="search" placeholder="Hledat uzel, funkci, soubor..." />
-        <div class="filter-row">
-          <select id="filterBranch" class="select">
-            <option value="all" data-i18n="allBranches">Všechny větve</option>
-            <option value="concept">Koncept</option>
-            <option value="design">Design</option>
-            <option value="module">Moduly</option>
-            <option value="feature">Features</option>
-            <option value="fix">Opravy</option>
-            <option value="collision">Kolize</option>
-          </select>
-          <select id="filterZone" class="select">
-            <option value="all" data-i18n="allZones">Všechny zóny</option>
-            <option value="public">public</option>
-            <option value="auth">auth</option>
-            <option value="internal">internal</option>
-          </select>
-        </div>
-        <label class="checkbox-line">
-          <input type="checkbox" id="chkShowArchived" />
-          <span data-i18n="showArchived">Zobrazit archiv opravených (done)</span>
-        </label>
-        <label class="checkbox-line">
-          <input type="checkbox" id="chkExpandCode" />
-          <span data-i18n="expandCode">Rozbalit kódové funkce v mapě</span>
-        </label>
+  <main class="workspace detail-closed" id="workspace">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top-bar">
+        <span class="sidebar-title" data-i18n="panelOverview">Overview</span>
+        <button id="btnCollapseSidebar" class="btn btn-sm btn-ghost" title="Collapse">«</button>
       </div>
 
-      <section class="sidebar-section">
-        <div class="section-head">
-          <span data-i18n="collisionsQueue">Kolize k rozhodnutí</span>
-          <span id="collisionCount" class="pill pill-danger">0</span>
-        </div>
-        <div id="collisionList" class="list-stack"></div>
-      </section>
+      <div class="sidebar-rail" id="sidebarRail">
+        <button id="railExpand" class="rail-btn" title="Expand panel">»</button>
+        <button id="railCollisions" class="rail-btn" title="Collisions">
+          <span class="rail-icon">⚡</span>
+          <span id="railCollisionCount" class="rail-badge badge-danger">0</span>
+        </button>
+        <button id="railReview" class="rail-btn" title="Review / Design">
+          <span class="rail-icon">✓</span>
+          <span id="railReviewCount" class="rail-badge badge-info">0</span>
+        </button>
+        <button id="railChecks" class="rail-btn" title="Checks">
+          <span class="rail-icon">🛡</span>
+          <span id="railChecksCount" class="rail-badge">0</span>
+        </button>
+        <button id="railSearch" class="rail-btn" title="Search &amp; Filters">
+          <span class="rail-icon">⌕</span>
+        </button>
+      </div>
 
-      <section class="sidebar-section">
-        <div class="section-head">
-          <span data-i18n="reviewQueue">Ke kontrole &amp; Ladění designu</span>
-          <span id="reviewCount" class="pill pill-info">0</span>
+      <div class="sidebar-content" id="sidebarContent">
+        <div class="sidebar-block">
+          <input id="searchInput" class="input" type="search" placeholder="Search node, function, file..." />
+          <div class="filter-row">
+            <select id="filterBranch" class="select">
+              <option value="all" data-i18n="allBranches">All branches</option>
+              <option value="concept" data-i18n="branchConcept">Concept</option>
+              <option value="design" data-i18n="branchDesign">Design</option>
+              <option value="module" data-i18n="branchModules">Modules</option>
+              <option value="feature" data-i18n="branchFeatures">Features</option>
+              <option value="fix" data-i18n="branchFixes">Fixes</option>
+              <option value="collision" data-i18n="branchCollisions">Collisions</option>
+            </select>
+            <select id="filterZone" class="select">
+              <option value="all" data-i18n="allZones">All zones</option>
+              <option value="public">public</option>
+              <option value="auth">auth</option>
+              <option value="internal">internal</option>
+            </select>
+          </div>
+          <label class="checkbox-line">
+            <input type="checkbox" id="chkShowArchived" />
+            <span data-i18n="showArchived">Show archived done fixes</span>
+          </label>
+          <label class="checkbox-line">
+            <input type="checkbox" id="chkExpandCode" />
+            <span data-i18n="expandCode">Expand code symbols in map</span>
+          </label>
         </div>
-        <div id="reviewList" class="list-stack"></div>
-      </section>
 
-      <section class="sidebar-section">
-        <div class="section-head">
-          <span data-i18n="checksHead">Kontroly projektu</span>
-          <span id="checksCount" class="pill">0</span>
-        </div>
-        <div id="checksList" class="list-stack"></div>
-      </section>
+        <section class="sidebar-section" id="secCollisions">
+          <div class="section-head">
+            <span data-i18n="collisionsQueue">Collisions to Decide</span>
+            <span id="collisionCount" class="pill pill-danger">0</span>
+          </div>
+          <div id="collisionList" class="list-stack"></div>
+        </section>
+
+        <section class="sidebar-section" id="secReview">
+          <div class="section-head">
+            <span data-i18n="reviewQueue">Review &amp; Design Polish</span>
+            <span id="reviewCount" class="pill pill-info">0</span>
+          </div>
+          <div id="reviewList" class="list-stack"></div>
+        </section>
+
+        <section class="sidebar-section" id="secChecks">
+          <div class="section-head">
+            <span data-i18n="checksHead">Project Checks</span>
+            <span id="checksCount" class="pill">0</span>
+          </div>
+          <div id="checksList" class="list-stack"></div>
+        </section>
+      </div>
     </aside>
 
-    <section class="canvas-stage">
+    <section class="canvas-stage" id="canvasStage">
       <div class="canvas-toolbar">
         <button id="btnZoomIn" class="btn btn-sm">+</button>
         <button id="btnZoomOut" class="btn btn-sm">−</button>
-        <button id="btnFit" class="btn btn-sm" data-i18n="fitView">Vycentrovat</button>
+        <button id="btnFit" class="btn btn-sm" data-i18n="fitView">Center</button>
+        <button id="btnInputMode" class="btn btn-sm" title="Switch Touchpad / Mouse wheel mode">Touchpad</button>
+        <span id="activeStatusChip" class="filter-chip hidden">
+          <span id="activeStatusLabel"></span>
+          <button type="button" id="btnClearStatusFilter" class="chip-clear">✕</button>
+        </span>
         <span id="canvasHint" class="canvas-hint"></span>
       </div>
+
       <svg id="graphSvg" class="graph-svg" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <marker id="arrowLink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -118,11 +160,20 @@
           <g id="nodesLayer"></g>
         </g>
       </svg>
+
+      <div id="kanbanBoard" class="kanban-board hidden"></div>
     </section>
 
     <aside class="detail-panel" id="detailPanel">
+      <div id="dirtyBanner" class="dirty-banner hidden">
+        <span data-i18n="unsavedMsg">Unsaved changes</span>
+        <div class="btn-row">
+          <button type="button" id="btnSaveDirty" class="btn btn-sm btn-primary" data-i18n="saveShort">Save</button>
+          <button type="button" id="btnDiscardDirty" class="btn btn-sm btn-danger" data-i18n="discardShort">Discard</button>
+        </div>
+      </div>
       <div id="detailEmpty" class="detail-empty">
-        <p data-i18n="selectPrompt">Klikni na libovolný uzel v mapě nebo v levém panelu.</p>
+        <p data-i18n="selectPrompt">Click any node on the map or in the left sidebar.</p>
       </div>
       <div id="detailBody" class="detail-body hidden"></div>
     </aside>
@@ -131,35 +182,35 @@
   <div id="addModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-head">
-        <h3 id="modalTitle" data-i18n="newNodeTitle">Nový uzel v .devmap/</h3>
+        <h3 id="modalTitle" data-i18n="newNodeTitle">New Node in .devmap/</h3>
         <button id="btnCloseModal" class="btn btn-ghost">✕</button>
       </div>
       <form id="addNodeForm" class="form-grid">
         <label>
-          <span data-i18n="fieldType">Typ</span>
+          <span data-i18n="fieldType">Type</span>
           <select name="type" id="addType" class="select">
-            <option value="feature">Feature / Nápad</option>
-            <option value="fix">Oprava (Fix)</option>
-            <option value="module">Modul / Služba</option>
-            <option value="collision">Kolize</option>
-            <option value="design">Design směr</option>
+            <option value="feature">Feature / Idea</option>
+            <option value="fix">Fix</option>
+            <option value="module">Module / Service</option>
+            <option value="collision">Collision</option>
+            <option value="design">Design Direction</option>
           </select>
         </label>
         <label>
-          <span data-i18n="fieldId">ID (kebab-case, volitelné)</span>
-          <input name="id" id="addId" class="input" placeholder="napr. feat-oauth-login" />
+          <span data-i18n="fieldId">ID (kebab-case, optional)</span>
+          <input name="id" id="addId" class="input" placeholder="e.g. feat-oauth-login" />
         </label>
         <label>
-          <span data-i18n="fieldTitle">Název</span>
-          <input name="title" id="addTitle" class="input" required placeholder="Krátký název" />
+          <span data-i18n="fieldTitle">Title</span>
+          <input name="title" id="addTitle" class="input" required placeholder="Short title" />
         </label>
         <label>
-          <span data-i18n="fieldSummary">1-řádkové shrnutí (pro agenta)</span>
-          <input name="summary" id="addSummary" class="input" required placeholder="Co přesně a proč" />
+          <span data-i18n="fieldSummary">1-line summary (for agent)</span>
+          <input name="summary" id="addSummary" class="input" required placeholder="What and why" />
         </label>
         <div class="form-row-2">
           <label>
-            <span data-i18n="fieldZone">Bezpečnostní zóna</span>
+            <span data-i18n="fieldZone">Security zone</span>
             <select name="zone" id="addZone" class="select">
               <option value="public">public</option>
               <option value="auth" selected>auth</option>
@@ -167,7 +218,7 @@
             </select>
           </label>
           <label>
-            <span data-i18n="fieldStatus">Stav</span>
+            <span data-i18n="fieldStatus">Status</span>
             <select name="status" id="addStatus" class="select">
               <option value="idea">idea</option>
               <option value="planned">planned</option>
@@ -176,20 +227,20 @@
           </label>
         </div>
         <label>
-          <span data-i18n="fieldLinks">Propojené uzly (ID oddělená čárkou)</span>
+          <span data-i18n="fieldLinks">Linked nodes (comma-separated IDs)</span>
           <input name="links" id="addLinks" class="input" placeholder="mod-auth, feat-profile" />
         </label>
         <label>
-          <span data-i18n="fieldRefs">Odkazy na kód (soubor#funkce, čárkou)</span>
+          <span data-i18n="fieldRefs">Code refs (file#symbol, comma-separated)</span>
           <input name="code_refs" id="addRefs" class="input" placeholder="src/auth.ts#login" />
         </label>
         <label>
           <span data-i18n="fieldBody">Markdown detail</span>
-          <textarea name="body" id="addBody" class="textarea" rows="4" placeholder="Poznámky, edge stavy, zadání..."></textarea>
+          <textarea name="body" id="addBody" class="textarea" rows="4" placeholder="Notes, edge states, scope..."></textarea>
         </label>
         <div class="modal-actions">
-          <button type="button" id="btnCancelModal" class="btn btn-ghost" data-i18n="cancel">Zrušit</button>
-          <button type="submit" class="btn btn-primary" data-i18n="create">Vytvořit</button>
+          <button type="button" id="btnCancelModal" class="btn btn-ghost" data-i18n="cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" data-i18n="create">Create</button>
         </div>
       </form>
     </div>

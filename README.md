@@ -5,10 +5,11 @@ Univerzální multi-skill plugin pro **Antigravity**, **Claude Code**, **OpenAI 
 Spojuje strukturovanou **Mind Mapu** projektu s lokálním **Graphify** grafem kódu, řešením kolizí, oddělenou větví oprav (`fixes/`) a bezpečnostními zónami (`public` / `auth` / `internal`) — s hlavním cílem **vědět co dělat, kde dělat a spálit co nejméně tokenů**.
 
 ## Proč šetří tokeny
-- **6 malých skillů místo 1 obřího:** agent načte jen instrukce pro aktuální typ práce (`devmap`, `devmap-concept`, `devmap-plan`, `devmap-fix`, `devmap-design`, `devmap-install`).
+- **7 malých skillů místo 1 obřího:** agent načte jen instrukce pro aktuální typ práce (`devmap`, `devmap-concept`, `devmap-map`, `devmap-plan`, `devmap-fix`, `devmap-design`, `devmap-install`).
 - **Atomické `.md` soubory místo jednoho dlouhého dokumentu:** každý uzel má 1-řádkové `summary` a žije v samostatném souboru pod `.devmap/`.
-- **Agent nikdy nečte celé `graph.json` ani `code-graph.json`:** používá chirurgické CLI dotazy (`devmap status`, `devmap context <id>`, `devmap find`, `devmap impact`) a otevírá rovnou přesné řádky `StartLine-EndLine`.
+- **Agent nikdy nečte celé `graph.json` ani `code-graph.json`:** používá chirurgické CLI dotazy (`devmap status`, `devmap blueprint`, `devmap context <id>`, `devmap find`, `devmap impact`) a otevírá rovnou přesné řádky `StartLine-EndLine`.
 - **0-tokenový skener a kontroly:** inkrementální AST/regex sken kódu a kontrola kolizí (`devmap sync && devmap check`) běží čistě lokálně v Node.js bez LLM.
+- **Vizuální Mind Mapa (v0.2.0):** 6 pohledů (Strom ↔, Strom ↕, Radiální 360°, Zónové swimlanes, Kanban, Graphify), podpora touchpadu (2 prsty = posun, pinch = zoom ke kurzoru), sbalitelný levý panel, zavíratelný pravý panel s ochranou neuložených změn, výchozí angličtina (`devmap_lang`) a oddělená expozice služby vs. open-source/licence.
 
 ## Instalace
 ```bash
@@ -34,7 +35,8 @@ devmap update
 
 ## Rychlý start v projektu
 ```bash
-devmap init --name "MujProjekt" --profile hybrid --langs cs,en
+devmap init --name "MyProject" --exposure hybrid --source open-source --license MIT --devmap-lang en --langs en
+devmap blueprint
 devmap status
 devmap open
 ```

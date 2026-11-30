@@ -3,12 +3,14 @@ import path from 'node:path';
 import {
   createNodeFile,
   decideCollision,
+  migrateProject,
   runChecks,
   syncGraph,
   updateNodeFile
 } from './graph.mjs';
 import { findProjectRoot } from './markdown.mjs';
 import {
+  queryBlueprint,
   queryContext,
   queryFind,
   queryHistory,
@@ -23,6 +25,17 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: { root: { type: 'string', description: 'Optional project root directory' } }
+    }
+  },
+  {
+    name: 'devmap_blueprint',
+    description: 'Zero-LLM codebase skeleton (folder buckets, mapped/unmapped status, endpoints, SQL objects, top hubs, dependencies).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        repo: { type: 'string', description: 'Optional repo alias or "local"' },
+        root: { type: 'string' }
+      }
     }
   },
   {
@@ -78,6 +91,17 @@ const TOOLS = [
       type: 'object',
       properties: {
         full: { type: 'boolean' },
+        root: { type: 'string' }
+      }
+    }
+  },
+  {
+    name: 'devmap_migrate',
+    description: 'Losslessly upgrade existing project .devmap/ files to the latest schema/formatting with automatic backup.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        dryRun: { type: 'boolean' },
         root: { type: 'string' }
       }
     }
@@ -147,6 +171,8 @@ function runTool(name, args = {}) {
   switch (name) {
     case 'devmap_status':
       return queryStatus(root).text;
+    case 'devmap_blueprint':
+      return queryBlueprint(root, { repo: args.repo }).text;
     case 'devmap_context':
       return queryContext(root, args.id).text;
     case 'devmap_find':
@@ -162,6 +188,10 @@ function runTool(name, args = {}) {
     case 'devmap_sync': {
       const g = syncGraph(root, { scan: true, full: Boolean(args.full) });
       return `Synced: ${g.stats.totalNodes} nodes | code: ${g.codeStats?.files ?? 0} files, ${g.codeStats?.symbols ?? 0} symbols`;
+    }
+    case 'devmap_migrate': {
+      const m = migrateProject(root, { dryRun: Boolean(args.dryRun) });
+      return `${m.dryRun ? 'DRY RUN' : 'Migrated'} (schema v${m.schemaVersion}): ${m.changedFiles.length} changed (${m.changedFiles.join(', ') || 'none'}), ${m.unchangedCount} unchanged${m.backupDir ? `, backup=${m.backupDir}` : ''}`;
     }
     case 'devmap_history':
       return queryHistory(root, args.query || '').text;
@@ -218,7 +248,7 @@ function handleMessage(msg) {
       result: {
         protocolVersion: params?.protocolVersion || '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'devmap', version: '0.1.0' }
+        serverInfo: { name: 'devmap', version: '0.2.0' }
       }
     });
     return;
