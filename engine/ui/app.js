@@ -881,8 +881,24 @@
     applyViewportTransform();
   }
 
+  function updateKanbanSelection() {
+    const board = $('kanbanBoard');
+    if (!board) return;
+    board.querySelectorAll('.kanban-card[data-node-id]').forEach((card) => {
+      card.classList.toggle('active', card.dataset.nodeId === state.selectedId);
+    });
+  }
+
   function renderKanban() {
     const board = $('kanbanBoard');
+    const prevBoardScrollLeft = board.scrollLeft;
+    const prevBoardScrollTop = board.scrollTop;
+    const prevColScrolls = new Map();
+    board.querySelectorAll('.kanban-col[data-col-key]').forEach((colEl) => {
+      const colBody = colEl.querySelector('.kanban-col-body');
+      if (colBody) prevColScrolls.set(colEl.dataset.colKey, colBody.scrollTop);
+    });
+
     board.innerHTML = '';
     const nodes = (state.appState?.graph?.nodes || [])
       .filter((n) => n.type === 'feature' || n.type === 'fix' || n.type === 'collision')
@@ -903,6 +919,7 @@
       const items = nodes.filter((n) => bucketOf(n) === col.key);
       const colEl = document.createElement('div');
       colEl.className = 'kanban-col';
+      colEl.dataset.colKey = col.key;
       colEl.innerHTML = `
         <div class="kanban-col-head">
           <span class="pop-left"><span class="pop-dot" style="background:${col.dot}"></span>${escapeHtml(col.title)}</span>
@@ -914,6 +931,7 @@
       for (const item of items) {
         const card = document.createElement('div');
         card.className = `kanban-card ${state.selectedId === item.id ? 'active' : ''}`;
+        card.dataset.nodeId = item.id;
         card.style.borderLeftColor = statusColor(item);
         card.innerHTML = `
           <div class="list-item-top">
@@ -933,7 +951,12 @@
         body.appendChild(card);
       }
       board.appendChild(colEl);
+      if (prevColScrolls.has(col.key)) {
+        body.scrollTop = prevColScrolls.get(col.key);
+      }
     }
+    board.scrollLeft = prevBoardScrollLeft;
+    board.scrollTop = prevBoardScrollTop;
   }
 
   function renderGraphify() {
@@ -1240,7 +1263,11 @@
     $('detailEmpty').classList.remove('hidden');
     applyThemeAndPanels();
     renderSidebar();
-    renderCanvas();
+    if (state.view === 'kanban' && $('kanbanBoard').children.length > 0) {
+      updateKanbanSelection();
+    } else {
+      renderCanvas();
+    }
   }
 
   async function selectNode(id) {
@@ -1253,9 +1280,13 @@
     state.selectedId = id;
     applyThemeAndPanels();
     renderSidebar();
-    renderCanvas();
+    if (state.view === 'kanban' && $('kanbanBoard').children.length > 0) {
+      updateKanbanSelection();
+    } else {
+      renderCanvas();
+    }
     await loadNodeDetail(id);
-    if (wasClosed) {
+    if (wasClosed && state.view !== 'kanban') {
       requestAnimationFrame(() => fitToView());
     }
   }

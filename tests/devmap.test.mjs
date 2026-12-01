@@ -797,6 +797,10 @@ test('UI assets default to English and expose 6 views, touchpad mode, collapsibl
   assert.ok(kanbanSlice.includes("n.type === 'feature' || n.type === 'fix' || n.type === 'collision'"));
   assert.ok(!kanbanSlice.includes("n.status === 'active'"));
   assert.ok(kanbanSlice.includes('bucketOf(n) === col.key'));
+  assert.ok(kanbanSlice.includes('prevColScrolls'));
+  assert.ok(kanbanSlice.includes('data-col-key') || kanbanSlice.includes('colKey'));
+  assert.ok(js.includes('function updateKanbanSelection('));
+  assert.ok(js.includes('prevBoardScrollLeft'));
 
   const queriesSrc = fs.readFileSync(path.join(REPO_ROOT, 'engine', 'queries.mjs'), 'utf8');
   assert.ok(queriesSrc.includes('PLANNED ('));
@@ -1314,7 +1318,7 @@ test('CLI boolean flags before command, --options-json, and MCP devmap_delete/se
     });
     child.kill();
 
-    assert.equal(responses[0].result.serverInfo.version, '0.4.1');
+    assert.equal(responses[0].result.serverInfo.version, '0.4.2');
     assert.ok(responses[1].result.content[0].text.includes('Created feature "feat-mcp"'));
     assert.ok(responses[2].result.content[0].text.includes('-> review'));
     assert.ok(responses[3].result.content[0].text.includes('Deleted "feat-mcp"'));
