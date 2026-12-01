@@ -491,10 +491,13 @@
     if (state.filterBranch !== 'all' && node.type !== state.filterBranch) return false;
     if (state.filterZone !== 'all' && node.zone !== state.filterZone) return false;
     if (state.filterStatus !== 'all') {
+      if (node.type !== 'feature' && node.type !== 'fix') return false;
       if (state.filterStatus === 'blocked') {
         if (!(node.effectiveBlocked || node.status === 'blocked')) return false;
       } else if (state.filterStatus === 'planned') {
-        if (node.status !== 'planned' && node.status !== 'idea') return false;
+        if (node.effectiveBlocked || (node.status !== 'planned' && node.status !== 'idea')) return false;
+      } else if (state.filterStatus === 'in_progress' || state.filterStatus === 'approved') {
+        if (node.effectiveBlocked || node.status !== state.filterStatus) return false;
       } else if (node.status !== state.filterStatus) {
         return false;
       }
@@ -850,20 +853,25 @@
   function renderKanban() {
     const board = $('kanbanBoard');
     board.innerHTML = '';
-    const nodes = (state.appState?.graph?.nodes || []).filter(matchesFilter);
+    const nodes = (state.appState?.graph?.nodes || [])
+      .filter((n) => n.type === 'feature' || n.type === 'fix' || n.type === 'collision')
+      .filter(matchesFilter);
 
     const cols = [
-      { key: 'planned', title: t('stPlanned'), match: (n) => n.status === 'idea' || n.status === 'planned' || n.status === 'active' },
-      { key: 'blocked', title: t('stBlocked'), match: (n) => n.effectiveBlocked || n.status === 'blocked' || (n.type === 'collision' && n.status === 'open') },
+      { key: 'planned', title: t('stPlanned'), match: (n) => !n.effectiveBlocked && (n.status === 'idea' || n.status === 'planned') },
+      { key: 'blocked', title: t('stBlocked'), match: (n) => n.status !== 'done' && n.status !== 'rejected' && (n.effectiveBlocked || n.status === 'blocked' || (n.type === 'collision' && n.status === 'open')) },
       { key: 'approved', title: t('stApproved'), match: (n) => !n.effectiveBlocked && n.status === 'approved' },
       { key: 'in_progress', title: t('stActive'), match: (n) => !n.effectiveBlocked && (n.status === 'in_progress' || n.status === 'custom_proposal') },
-      { key: 'review', title: t('stReview'), match: (n) => n.status === 'review' },
-      { key: 'functional_ok', title: t('stPolish'), match: (n) => n.status === 'functional_ok' },
+      { key: 'review', title: t('stReview'), match: (n) => !n.effectiveBlocked && n.status === 'review' },
+      { key: 'functional_ok', title: t('stPolish'), match: (n) => !n.effectiveBlocked && n.status === 'functional_ok' },
       { key: 'done', title: t('stDone'), match: (n) => n.status === 'done' || n.status === 'resolved' }
     ];
 
     for (const col of cols) {
       const items = nodes.filter(col.match);
+      if (col.key === 'planned') {
+        items.sort((a, b) => (a.status === b.status ? 0 : a.status === 'planned' ? -1 : 1));
+      }
       const colEl = document.createElement('div');
       colEl.className = 'kanban-col';
       colEl.innerHTML = `

@@ -784,6 +784,13 @@ test('UI assets default to English and expose 6 views, touchpad mode, collapsibl
   assert.ok(js.includes('function openCodeSlice('));
   assert.ok(js.includes('function openCmdPalette('));
   assert.ok(js.includes("method: 'DELETE'"));
+
+  // Regression guard: Kanban excludes concept/design/module, avoids active & duplicate blocked cards, sorts planned before idea
+  const kanbanSlice = js.slice(js.indexOf('function renderKanban()'), js.indexOf('function renderGraphify()'));
+  assert.ok(kanbanSlice.includes("n.type === 'feature' || n.type === 'fix' || n.type === 'collision'"));
+  assert.ok(!kanbanSlice.includes("n.status === 'active'"));
+  assert.ok(kanbanSlice.includes("!n.effectiveBlocked && (n.status === 'idea' || n.status === 'planned')"));
+  assert.ok(kanbanSlice.includes("a.status === 'planned' ? -1 : 1"));
 });
 
 test('deleteNodeFile and DELETE /api/node/:id move nodes to .devmap/.trash and protect concept', async () => {
