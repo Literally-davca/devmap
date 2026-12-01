@@ -26,6 +26,7 @@ Know **what** to do and **where** to edit while burning minimal tokens.
 ## Interactive Mind Map UI
 - Launch with `devmap open` (or tell the user to double-click `.devmap/open.cmd` / `.devmap/open.command`).
 - User decisions in the UI write straight to `.devmap/*.md` and are picked up by your next `devmap status`.
+- Optional auto-sync on commits/merges: `devmap hook install`; safe trash delete: `devmap delete <id>`.
 
 ## Related Skills (Load Only When Needed)
 - New project / exposure & license / concept: `devmap-concept`

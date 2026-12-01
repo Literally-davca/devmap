@@ -5,12 +5,14 @@ import { fileURLToPath } from 'node:url';
 import {
   createNodeFile,
   decideCollision,
+  deleteNodeFile,
   initProject,
   migrateProject,
   runChecks,
   syncGraph,
   updateNodeFile
 } from './graph.mjs';
+import { getGitHookStatus, installGitHooks, removeGitHooks } from './hooks.mjs';
 import { findProjectRoot } from './markdown.mjs';
 import {
   queryBlueprint,
@@ -99,6 +101,8 @@ Commands:
   devmap check [--strict]
   devmap add <concept|design|module|feature|fix|collision> <id> --title "..." --summary "..." [--zone public|auth|internal] [--links a,b] [--refs f#s] [--affects a,b] [--severity blocker|warning] [--collision-type technical|security|architecture|product]
   devmap set-status <id> <status> [--note "..."] [--option A] [--custom "..."] [--refs f#s] [--implemented f#s]
+  devmap delete <id>
+  devmap hook <install|remove|status>
   devmap open [--port 4747] [--no-browser]
   devmap version
   devmap update [--check] [--migrate] [--repo owner/repo] [--install-dir dir] [--force] [--targets ...] [--mcp]
@@ -343,6 +347,47 @@ async function main() {
       console.log(JSON.stringify(updated.node, null, 2));
     } else {
       console.log(`Updated "${id}" -> status=${updated.node.status}`);
+    }
+    return;
+  }
+
+  if (cmd === 'delete') {
+    const id = positionals[1];
+    if (!id) throw new Error('Usage: devmap delete <id>');
+    const res = deleteNodeFile(root, id);
+    if (flags.json) {
+      console.log(JSON.stringify({ ok: true, deleted: res.deleted, trashPath: res.trashPath }, null, 2));
+    } else {
+      console.log(`Deleted "${res.deleted}" -> moved to ${res.trashPath}`);
+    }
+    return;
+  }
+
+  if (cmd === 'hook') {
+    const action = positionals[1] || 'status';
+    if (action === 'install') {
+      const res = installGitHooks(root, __dirname);
+      console.log(
+        flags.json
+          ? JSON.stringify({ ok: true, ...res }, null, 2)
+          : `Installed Git hooks (${res.installed.join(', ')}) in ${res.hooksDir}`
+      );
+    } else if (action === 'remove') {
+      const res = removeGitHooks(root);
+      console.log(
+        flags.json
+          ? JSON.stringify({ ok: true, ...res }, null, 2)
+          : `Removed DevMap Git hooks (${res.removed.join(', ') || 'none'})`
+      );
+    } else if (action === 'status') {
+      const res = getGitHookStatus(root);
+      console.log(
+        flags.json
+          ? JSON.stringify(res, null, 2)
+          : `HOOKS: hasGit=${res.hasGit} post-commit=${res.postCommit} post-merge=${res.postMerge}`
+      );
+    } else {
+      throw new Error('Usage: devmap hook <install|remove|status>');
     }
     return;
   }

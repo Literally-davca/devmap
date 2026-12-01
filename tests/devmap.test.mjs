@@ -10,12 +10,14 @@ import { fileURLToPath } from 'node:url';
 import {
   createNodeFile,
   decideCollision,
+  deleteNodeFile,
   initProject,
   migrateProject,
   runChecks,
   syncGraph,
   updateNodeFile
 } from '../engine/graph.mjs';
+import { getGitHookStatus, installGitHooks, removeGitHooks } from '../engine/hooks.mjs';
 import {
   parseFrontmatter,
   stringifyFrontmatter,
@@ -771,4 +773,130 @@ test('UI assets default to English and expose 6 views, touchpad mode, collapsibl
   assert.ok(html.includes('detail-closed'));
   assert.ok(js.includes('function fitToView()'));
   assert.ok(js.includes("inputMode === 'mouse'"));
+  assert.ok(html.includes('id="docModal"'));
+  assert.ok(js.includes('function renderMarkdown('));
+  assert.ok(js.includes('function markdownToPlainText('));
+  assert.ok(js.includes('function openFullscreenDoc('));
+  assert.ok(js.includes('(javascript|data|vbscript):'));
+  assert.ok(html.includes('id="cmdModal"'));
+  assert.ok(html.includes('id="codeSliceModal"'));
+  assert.ok(js.includes('function buildAgentPrompt('));
+  assert.ok(js.includes('function openCodeSlice('));
+  assert.ok(js.includes('function openCmdPalette('));
+  assert.ok(js.includes("method: 'DELETE'"));
+});
+
+test('deleteNodeFile and DELETE /api/node/:id move nodes to .devmap/.trash and protect concept', async () => {
+  const dir = makeTempDir('devmap-del-');
+  let srv;
+  try {
+    initProject(dir, { name: 'DelApp', exposure: 'private' }, path.join(REPO_ROOT, 'engine'));
+    createNodeFile(dir, { type: 'feature', id: 'feat-temp', title: 'Temp', summary: 'To delete' });
+
+    assert.throws(() => deleteNodeFile(dir, 'concept'), /Cannot delete root concept/);
+
+    srv = await startServer(dir, { port: 0 });
+    const delRes = await fetch(`${srv.url}/api/node/feat-temp`, { method: 'DELETE' });
+    assert.equal(delRes.status, 200);
+    const delJson = await delRes.json();
+    assert.equal(delJson.deleted, 'feat-temp');
+    assert.ok(!fs.existsSync(path.join(dir, '.devmap', 'features', 'feat-temp.md')));
+    assert.ok(fs.existsSync(path.join(dir, delJson.trashPath)));
+    assert.ok(fs.existsSync(path.join(dir, '.devmap', '.trash', '.gitignore')));
+  } finally {
+    if (srv) await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('runChecks detects OVERSIZED_NODE (>200 lines) and MISSING_SUMMARY', () => {
+  const dir = makeTempDir('devmap-hyg-');
+  try {
+    initProject(dir, { name: 'HygApp', exposure: 'private' }, path.join(REPO_ROOT, 'engine'));
+    const longBody = Array.from({ length: 215 }, (_, i) => `- Line ${i + 1}`).join('\n');
+    createNodeFile(dir, {
+      type: 'feature',
+      id: 'feat-huge',
+      title: 'Huge Feature',
+      summary: 'Valid summary',
+      body: longBody
+    });
+    const noSumPath = path.join(dir, '.devmap', 'features', 'feat-nosum.md');
+    fs.writeFileSync(
+      noSumPath,
+      `---\nid: feat-nosum\ntype: feature\ntitle: No Summary\nsummary: ""\nstatus: idea\nzone: internal\n---\n\nBody\n`,
+      'utf8'
+    );
+
+    const chk = runChecks(dir);
+    const codes = chk.issues.map((i) => i.code);
+    assert.ok(codes.includes('OVERSIZED_NODE'));
+    assert.ok(codes.includes('MISSING_SUMMARY'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('GET /api/code-slice returns exact symbol lines and blocks traversal/.env with 403', async () => {
+  const dir = makeTempDir('devmap-slice-');
+  let srv;
+  try {
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'src', 'math.ts'),
+      `export function add(a: number, b: number) {\n  return a + b;\n}\n`,
+      'utf8'
+    );
+    fs.writeFileSync(path.join(dir, '.env'), `SECRET=12345\n`, 'utf8');
+    initProject(dir, { name: 'SliceApp', exposure: 'private' }, path.join(REPO_ROOT, 'engine'));
+
+    srv = await startServer(dir, { port: 0 });
+    const okRes = await fetch(`${srv.url}/api/code-slice?ref=${encodeURIComponent('src/math.ts#add')}`);
+    assert.equal(okRes.status, 200);
+    const okJson = await okRes.json();
+    assert.equal(okJson.startLine, 1);
+    assert.equal(okJson.endLine, 3);
+    assert.ok(okJson.code.includes('return a + b;'));
+
+    const envRes = await fetch(`${srv.url}/api/code-slice?ref=${encodeURIComponent('.env')}`);
+    assert.equal(envRes.status, 403);
+
+    const travRes = await fetch(`${srv.url}/api/code-slice?ref=${encodeURIComponent('../outside.txt')}`);
+    assert.equal(travRes.status, 403);
+  } finally {
+    if (srv) await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('installGitHooks, getGitHookStatus, and removeGitHooks preserve existing hooks idempotently', () => {
+  const dir = makeTempDir('devmap-hook-');
+  try {
+    execFileSync('git', ['init'], { cwd: dir, stdio: 'ignore' });
+    const hooksDir = path.join(dir, '.git', 'hooks');
+    fs.mkdirSync(hooksDir, { recursive: true });
+    const postCommitPath = path.join(hooksDir, 'post-commit');
+    fs.writeFileSync(postCommitPath, '#!/usr/bin/env sh\necho "custom-user-hook"\n', 'utf8');
+
+    const res1 = installGitHooks(dir, path.join(REPO_ROOT, 'engine'));
+    assert.deepEqual(res1.installed, ['post-commit', 'post-merge']);
+    installGitHooks(dir, path.join(REPO_ROOT, 'engine')); // idempotent second call
+
+    const pcText = fs.readFileSync(postCommitPath, 'utf8');
+    assert.ok(pcText.includes('echo "custom-user-hook"'));
+    assert.equal(pcText.match(/>>> devmap-sync >>>/g).length, 1);
+
+    const status = getGitHookStatus(dir);
+    assert.equal(status.hasGit, true);
+    assert.equal(status.postCommit, true);
+    assert.equal(status.postMerge, true);
+
+    removeGitHooks(dir);
+    const pcAfter = fs.readFileSync(postCommitPath, 'utf8');
+    assert.ok(pcAfter.includes('echo "custom-user-hook"'));
+    assert.ok(!pcAfter.includes('devmap-sync'));
+    assert.equal(fs.existsSync(path.join(hooksDir, 'post-merge')), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

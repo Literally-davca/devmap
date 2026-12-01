@@ -43,6 +43,7 @@
     </div>
 
     <div class="topbar-right">
+      <button id="btnCmdPalette" class="btn btn-ghost" title="Ctrl+K">⌘K</button>
       <button id="btnAddNode" class="btn btn-primary" data-i18n="addBtn">+ Add</button>
       <button id="btnRescan" class="btn btn-secondary" data-i18n="rescanBtn">Rescan</button>
       <button id="btnLang" class="btn btn-ghost" title="EN / CZ">EN</button>
@@ -246,6 +247,14 @@
     </div>
   </div>
 
+  <div id="docModal" class="doc-modal hidden" role="dialog" aria-modal="true"></div>
+  <div id="cmdModal" class="cmd-modal hidden" role="dialog" aria-modal="true">
+    <div class="cmd-card">
+      <input id="cmdInput" class="cmd-input" type="search" placeholder="Search nodes, collisions, or code symbols..." autocomplete="off" />
+      <div id="cmdResults" class="cmd-results"></div>
+    </div>
+  </div>
+  <div id="codeSliceModal" class="code-modal hidden" role="dialog" aria-modal="true"></div>
   <div id="toast" class="toast hidden"></div>
   <script src="/app.js"></script>
 </body>

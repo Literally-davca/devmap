@@ -65,7 +65,22 @@
       stActive: 'In Progress',
       stApproved: 'Approved',
       stBlocked: 'Blocked',
-      stPlanned: 'Planned / Ideas'
+      stPlanned: 'Planned / Ideas',
+      readMode: 'Read',
+      editMode: 'Edit',
+      fullscreen: 'Fullscreen',
+      copyPlainText: 'Copy text',
+      copiedToast: 'Plain text copied',
+      emptyDoc: 'No content yet. Double-click or switch to Edit to write.',
+      docLabel: 'Document',
+      copyPrompt: 'Prompt',
+      promptCopiedToast: 'Agent prompt copied',
+      deleteNode: 'Delete',
+      deleteConfirm: 'Move this node to .devmap/.trash/?',
+      deletedToast: 'Moved to .devmap/.trash/',
+      cmdPlaceholder: 'Search nodes, collisions, or code symbols... (Enter to open)',
+      copyRef: 'Copy ref',
+      refCopiedToast: 'Code ref copied'
     },
     cs: {
       viewTreeH: 'Strom ↔',
@@ -132,7 +147,22 @@
       stActive: 'Rozpracováno',
       stApproved: 'Schváleno',
       stBlocked: 'Blokováno',
-      stPlanned: 'Nápady / Plán'
+      stPlanned: 'Nápady / Plán',
+      readMode: 'Číst',
+      editMode: 'Upravit',
+      fullscreen: 'Celá obrazovka',
+      copyPlainText: 'Kopírovat text',
+      copiedToast: 'Čistý text zkopírován',
+      emptyDoc: 'Zatím bez textu. Dvojklikem nebo přes Upravit můžeš psát.',
+      docLabel: 'Dokument',
+      copyPrompt: 'Prompt',
+      promptCopiedToast: 'Prompt pro agenta zkopírován',
+      deleteNode: 'Smazat',
+      deleteConfirm: 'Přesunout tento uzel do .devmap/.trash/?',
+      deletedToast: 'Přesunuto do .devmap/.trash/',
+      cmdPlaceholder: 'Hledat uzly, kolize nebo symboly kódu... (Enter otevře)',
+      copyRef: 'Kopírovat ref',
+      refCopiedToast: 'Odkaz na kód zkopírován'
     }
   };
 
@@ -149,6 +179,9 @@
     selectedId: null,
     selectedDetail: null,
     detailDirty: false,
+    docMode: 'read',
+    fullscreenOpen: false,
+    draftBody: '',
     expandedCodeNodes: new Set(),
     showArchived: false,
     expandAllCode: false,
@@ -1106,8 +1139,11 @@
     if (!state.selectedId) return;
     if (!force && !guardDirty()) return;
     state.detailDirty = false;
+    state.fullscreenOpen = false;
+    $('docModal').classList.add('hidden');
     state.selectedId = null;
     state.selectedDetail = null;
+    state.draftBody = '';
     $('dirtyBanner').classList.add('hidden');
     $('detailBody').classList.add('hidden');
     $('detailEmpty').classList.remove('hidden');
@@ -1135,7 +1171,11 @@
     try {
       const detail = await api(`/api/node/${encodeURIComponent(id)}`);
       state.selectedDetail = detail;
+      state.draftBody = detail.node?.body || '';
       renderDetailPanel(detail);
+      if (state.fullscreenOpen) {
+        renderFullscreenDoc();
+      }
     } catch {
       // ignore if file node
     }
@@ -1155,6 +1195,8 @@
         ? ['idea', 'planned', 'blocked', 'approved', 'in_progress', 'review', 'functional_ok', 'done', 'rejected']
         : ['active', 'draft', 'done'];
 
+    const currentBody = state.draftBody !== undefined ? state.draftBody : (node.body || '');
+
     let html = `
       <div class="detail-header">
         <div class="detail-header-top">
@@ -1163,7 +1205,11 @@
             <span class="badge badge-zone">${escapeHtml(node.zone)}</span>
             <span class="pill">.devmap/${escapeHtml(node.file)}</span>
           </div>
-          <button type="button" id="btnCloseDetail" class="btn btn-sm btn-ghost" title="Close (Esc)">✕</button>
+          <div class="btn-row">
+            <button type="button" id="btnCopyPrompt" class="btn btn-sm" title="Copy prompt for agent">📋 ${t('copyPrompt')}</button>
+            <button type="button" id="btnExpandDoc" class="btn btn-sm btn-ghost" title="${t('fullscreen')}">⛶</button>
+            <button type="button" id="btnCloseDetail" class="btn btn-sm btn-ghost" title="Close (Esc)">✕</button>
+          </div>
         </div>
         <strong style="font-size:15px">${escapeHtml(node.title)}</strong>
         <span class="list-item-sub">${escapeHtml(node.id)}</span>
@@ -1171,57 +1217,13 @@
     `;
 
     if (isCollision) {
-      html += `
-        <div class="card-box">
-          <div class="detail-meta">
-            <span class="badge ${node.severity === 'blocker' ? 'badge-danger' : 'badge-warning'}">${escapeHtml(node.severity)}</span>
-            <span class="pill">${escapeHtml(node.collision_type)}</span>
-            <span class="badge badge-purple">${escapeHtml(node.status)}</span>
-          </div>
-          ${(node.options || []).map((opt) => `
-            <div class="option-card ${node.chosen_option === opt.id ? 'chosen' : ''}">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-                <strong>${escapeHtml(opt.id)}: ${escapeHtml(opt.label)}</strong>
-                ${opt.recommended ? `<span class="badge badge-success">${t('recommended')}</span>` : ''}
-              </div>
-              <div class="list-item-sub" style="white-space:normal">${escapeHtml(opt.summary)}</div>
-              ${opt.pros?.length ? `<div style="font-size:11px;color:var(--success)">+ ${escapeHtml(opt.pros.join('; '))}</div>` : ''}
-              ${opt.cons?.length ? `<div style="font-size:11px;color:var(--warning)">− ${escapeHtml(opt.cons.join('; '))}</div>` : ''}
-              <button class="btn btn-sm btn-primary btn-choose-opt" data-opt="${escapeHtml(opt.id)}">${t('approveSolution')}</button>
-            </div>
-          `).join('')}
-          <label style="font-size:11px;color:var(--muted);font-weight:600">${t('customProposalTitle')}</label>
-          <textarea id="customSolInput" class="textarea" rows="3">${escapeHtml(node.custom_solution || '')}</textarea>
-          <button id="btnSubmitCustom" class="btn btn-sm btn-warning">${t('submitCustom')}</button>
-        </div>
-      `;
+      html += renderCollisionBoxHtml(node);
     }
-
     if (isWork) {
-      html += `
-        <div class="card-box">
-          <strong style="font-size:12px">${t('reviewActions')}</strong>
-          <input id="reviewNoteInput" class="input" placeholder="${t('notePlaceholder')}" value="${escapeHtml(node.polish_note || node.done_note || '')}" />
-          <div class="btn-row">
-            <button id="btnActDone" class="btn btn-sm btn-success">${t('markDone')}</button>
-            <button id="btnActPolish" class="btn btn-sm btn-pink">${t('markFunctionalOk')}</button>
-            <button id="btnActBack" class="btn btn-sm">${t('returnProgress')}</button>
-            <button id="btnActFix" class="btn btn-sm btn-warning">${t('createFix')}</button>
-            <button id="btnActReject" class="btn btn-sm btn-danger">${t('markRejected')}</button>
-          </div>
-        </div>
-      `;
+      html += renderReviewBoxHtml(node);
     }
-
     if (resolvedRefs && resolvedRefs.length > 0) {
-      html += `
-        <div class="card-box">
-          <strong style="font-size:12px">Code Locations</strong>
-          <div class="chips">
-            ${resolvedRefs.map((r) => `<span class="chip chip-static" title="${escapeHtml(r.signature || '')}">${escapeHtml(r.loc || r.ref)}</span>`).join('')}
-          </div>
-        </div>
-      `;
+      html += renderCodeRefsBoxHtml(resolvedRefs);
     }
 
     html += `
@@ -1248,17 +1250,133 @@
         <input id="edLinks" class="input" value="${escapeHtml((node.links || []).join(', '))}" />
         <label style="font-size:11px;color:var(--muted)">Code refs (file#symbol)</label>
         <input id="edRefs" class="input" value="${escapeHtml((node.code_refs || []).join(', '))}" />
-        <label style="font-size:11px;color:var(--muted)">Markdown</label>
-        <textarea id="edBody" class="textarea" rows="8">${escapeHtml(node.body || '')}</textarea>
-        <button type="submit" class="btn btn-primary">${t('saveNode')}</button>
+
+        <div class="doc-box-head">
+          <div class="doc-toggle">
+            <button type="button" id="btnDocRead" class="doc-toggle-btn ${state.docMode === 'read' ? 'active' : ''}">${t('readMode')}</button>
+            <button type="button" id="btnDocEdit" class="doc-toggle-btn ${state.docMode === 'edit' ? 'active' : ''}">${t('editMode')}</button>
+          </div>
+          <div class="btn-row">
+            <button type="button" id="btnCopyPlain" class="btn btn-sm btn-ghost">${t('copyPlainText')}</button>
+            <button type="button" id="btnOpenFullscreen" class="btn btn-sm btn-ghost" title="${t('fullscreen')}">⛶</button>
+          </div>
+        </div>
+
+        ${state.docMode === 'read'
+          ? `<div id="mdPreview" class="md-preview ${currentBody.trim() ? '' : 'md-empty'}">${currentBody.trim() ? renderMarkdown(currentBody) : escapeHtml(t('emptyDoc'))}</div>`
+          : `<textarea id="edBody" class="textarea" rows="10">${escapeHtml(currentBody)}</textarea>`
+        }
+
+        <div class="btn-row">
+          <button type="submit" class="btn btn-primary" style="flex:1">${t('saveNode')}</button>
+          ${node.id !== 'concept' ? `<button type="button" id="btnDeleteNode" class="btn btn-danger">${t('deleteNode')}</button>` : ''}
+        </div>
       </form>
     `;
 
     box.innerHTML = html;
 
     $('btnCloseDetail').onclick = () => closeDetail();
+    $('btnCopyPrompt').onclick = () => copyAgentPrompt(node);
+    $('btnExpandDoc').onclick = () => openFullscreenDoc();
+    $('btnOpenFullscreen').onclick = () => openFullscreenDoc();
+    $('btnCopyPlain').onclick = () => copyPlainText(state.draftBody);
+    if ($('btnDeleteNode')) $('btnDeleteNode').onclick = () => deleteCurrentNode(node);
 
-    box.querySelectorAll('.btn-choose-opt').forEach((btn) => {
+    $('btnDocRead').onclick = () => {
+      if ($('edBody')) state.draftBody = $('edBody').value;
+      state.docMode = 'read';
+      renderDetailPanel(state.selectedDetail);
+    };
+    $('btnDocEdit').onclick = () => {
+      state.docMode = 'edit';
+      renderDetailPanel(state.selectedDetail);
+      requestAnimationFrame(() => $('edBody')?.focus());
+    };
+
+    if ($('mdPreview')) {
+      wireMarkdownCheckboxes($('mdPreview'), node);
+      $('mdPreview').ondblclick = (ev) => {
+        if (ev.target.closest('input, a, label')) return;
+        state.docMode = 'edit';
+        renderDetailPanel(state.selectedDetail);
+        requestAnimationFrame(() => $('edBody')?.focus());
+      };
+    }
+
+    wireNodeActionHandlers(box, node);
+
+    const editForm = $('editNodeForm');
+    editForm.addEventListener('input', (ev) => {
+      state.detailDirty = true;
+      if (ev.target?.id === 'edBody') state.draftBody = ev.target.value;
+    });
+    editForm.addEventListener('change', () => { state.detailDirty = true; });
+    editForm.onsubmit = async (ev) => {
+      ev.preventDefault();
+      await saveCurrentEditForm();
+    };
+  }
+
+  function renderCollisionBoxHtml(node) {
+    return `
+      <div class="card-box">
+        <div class="detail-meta">
+          <span class="badge ${node.severity === 'blocker' ? 'badge-danger' : 'badge-warning'}">${escapeHtml(node.severity)}</span>
+          <span class="pill">${escapeHtml(node.collision_type)}</span>
+          <span class="badge badge-purple">${escapeHtml(node.status)}</span>
+        </div>
+        ${(node.options || []).map((opt) => `
+          <div class="option-card ${node.chosen_option === opt.id ? 'chosen' : ''}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+              <strong>${escapeHtml(opt.id)}: ${escapeHtml(opt.label)}</strong>
+              ${opt.recommended ? `<span class="badge badge-success">${t('recommended')}</span>` : ''}
+            </div>
+            <div class="list-item-sub" style="white-space:normal">${escapeHtml(opt.summary)}</div>
+            ${opt.pros?.length ? `<div style="font-size:11px;color:var(--success)">+ ${escapeHtml(opt.pros.join('; '))}</div>` : ''}
+            ${opt.cons?.length ? `<div style="font-size:11px;color:var(--warning)">− ${escapeHtml(opt.cons.join('; '))}</div>` : ''}
+            <button class="btn btn-sm btn-primary btn-choose-opt" data-opt="${escapeHtml(opt.id)}">${t('approveSolution')}</button>
+          </div>
+        `).join('')}
+        <label style="font-size:11px;color:var(--muted);font-weight:600">${t('customProposalTitle')}</label>
+        <textarea id="customSolInput" class="textarea" rows="3">${escapeHtml(node.custom_solution || '')}</textarea>
+        <button id="btnSubmitCustom" class="btn btn-sm btn-warning">${t('submitCustom')}</button>
+      </div>
+    `;
+  }
+
+  function renderReviewBoxHtml(node) {
+    return `
+      <div class="card-box">
+        <strong style="font-size:12px">${t('reviewActions')}</strong>
+        <input id="reviewNoteInput" class="input" placeholder="${t('notePlaceholder')}" value="${escapeHtml(node.polish_note || node.done_note || '')}" />
+        <div class="btn-row">
+          <button id="btnActDone" class="btn btn-sm btn-success">${t('markDone')}</button>
+          <button id="btnActPolish" class="btn btn-sm btn-pink">${t('markFunctionalOk')}</button>
+          <button id="btnActBack" class="btn btn-sm">${t('returnProgress')}</button>
+          <button id="btnActFix" class="btn btn-sm btn-warning">${t('createFix')}</button>
+          <button id="btnActReject" class="btn btn-sm btn-danger">${t('markRejected')}</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderCodeRefsBoxHtml(resolvedRefs) {
+    return `
+      <div class="card-box">
+        <strong style="font-size:12px">Code Locations</strong>
+        <div class="chips">
+          ${resolvedRefs.map((r) => `<button type="button" class="chip chip-code" data-ref="${escapeHtml(r.ref || r.loc)}" title="${escapeHtml(r.signature || r.loc || '')}">${escapeHtml(r.loc || r.ref)}</button>`).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function wireNodeActionHandlers(container, node) {
+    container.querySelectorAll('.chip-code').forEach((chip) => {
+      chip.onclick = () => openCodeSlice(chip.dataset.ref);
+    });
+    container.querySelectorAll('.btn-choose-opt').forEach((btn) => {
       btn.onclick = async () => {
         await api(`/api/collision/${encodeURIComponent(node.id)}/decide`, {
           method: 'POST',
@@ -1269,9 +1387,10 @@
       };
     });
 
-    if ($('btnSubmitCustom')) {
-      $('btnSubmitCustom').onclick = async () => {
-        const custom_solution = $('customSolInput').value.trim();
+    const btnCustom = container.querySelector('#btnSubmitCustom');
+    if (btnCustom) {
+      btnCustom.onclick = async () => {
+        const custom_solution = container.querySelector('#customSolInput').value.trim();
         if (!custom_solution) return;
         await api(`/api/collision/${encodeURIComponent(node.id)}/decide`, {
           method: 'POST',
@@ -1282,9 +1401,10 @@
       };
     }
 
-    if ($('btnActDone')) {
+    const btnDone = container.querySelector('#btnActDone');
+    if (btnDone) {
       const sendWorkStatus = async (status) => {
-        const note = $('reviewNoteInput').value.trim();
+        const note = container.querySelector('#reviewNoteInput').value.trim();
         state.detailDirty = false;
         await api(`/api/node/${encodeURIComponent(node.id)}`, {
           method: 'PUT',
@@ -1293,11 +1413,11 @@
         showToast(t('savedToast'));
         await refreshAll();
       };
-      $('btnActDone').onclick = () => sendWorkStatus('done');
-      $('btnActPolish').onclick = () => sendWorkStatus('functional_ok');
-      $('btnActBack').onclick = () => sendWorkStatus('in_progress');
-      $('btnActReject').onclick = () => sendWorkStatus('rejected');
-      $('btnActFix').onclick = () => {
+      btnDone.onclick = () => sendWorkStatus('done');
+      container.querySelector('#btnActPolish').onclick = () => sendWorkStatus('functional_ok');
+      container.querySelector('#btnActBack').onclick = () => sendWorkStatus('in_progress');
+      container.querySelector('#btnActReject').onclick = () => sendWorkStatus('rejected');
+      container.querySelector('#btnActFix').onclick = () => {
         openAddModal({
           type: 'fix',
           links: node.id,
@@ -1307,18 +1427,363 @@
         });
       };
     }
+  }
 
-    const editForm = $('editNodeForm');
-    editForm.addEventListener('input', () => { state.detailDirty = true; });
-    editForm.addEventListener('change', () => { state.detailDirty = true; });
-    editForm.onsubmit = async (ev) => {
-      ev.preventDefault();
-      await saveCurrentEditForm();
+  function openFullscreenDoc() {
+    if (!state.selectedDetail) return;
+    if ($('edBody')) state.draftBody = $('edBody').value;
+    state.fullscreenOpen = true;
+    $('docModal').classList.remove('hidden');
+    renderFullscreenDoc();
+  }
+
+  function closeFullscreenDoc(force = false) {
+    if (!state.fullscreenOpen) return;
+    if (!force && state.detailDirty) {
+      const b = $('fsDirtyBanner');
+      if (b) b.classList.remove('hidden');
+      return;
+    }
+    if (force && state.selectedDetail) {
+      state.detailDirty = false;
+      state.draftBody = state.selectedDetail.node?.body || '';
+    }
+    state.fullscreenOpen = false;
+    $('docModal').classList.add('hidden');
+    if (state.selectedDetail) {
+      renderDetailPanel(state.selectedDetail);
+    }
+  }
+
+  function renderFullscreenDoc() {
+    const detail = state.selectedDetail;
+    if (!detail) return;
+    const { node, resolvedRefs } = detail;
+    const modal = $('docModal');
+    const isCollision = node.type === 'collision';
+    const isWork = node.type === 'feature' || node.type === 'fix';
+    const statusChoices = isCollision
+      ? ['open', 'custom_proposal', 'resolved', 'dismissed']
+      : isWork
+        ? ['idea', 'planned', 'blocked', 'approved', 'in_progress', 'review', 'functional_ok', 'done', 'rejected']
+        : ['active', 'draft', 'done'];
+    const currentBody = state.draftBody !== undefined ? state.draftBody : (node.body || '');
+
+    modal.innerHTML = `
+      <div class="doc-modal-card">
+        <div class="doc-main">
+          <div class="doc-main-head">
+            <div class="doc-main-title">
+              <span class="badge badge-info">${escapeHtml(node.type)}</span>
+              <strong id="fsTitleText">${escapeHtml(node.title)}</strong>
+              <span class="pill">.devmap/${escapeHtml(node.file)}</span>
+            </div>
+            <div class="btn-row">
+              <div class="doc-toggle">
+                <button type="button" id="fsDocRead" class="doc-toggle-btn ${state.docMode === 'read' ? 'active' : ''}">${t('readMode')}</button>
+                <button type="button" id="fsDocEdit" class="doc-toggle-btn ${state.docMode === 'edit' ? 'active' : ''}">${t('editMode')}</button>
+              </div>
+              <button type="button" id="fsCopyPrompt" class="btn btn-sm">📋 ${t('copyPrompt')}</button>
+              <button type="button" id="fsCopyPlain" class="btn btn-sm">${t('copyPlainText')}</button>
+              <button type="button" id="fsSaveBtn" class="btn btn-sm btn-primary">${t('saveShort')}</button>
+              <button type="button" id="fsCloseBtn" class="btn btn-sm btn-ghost" title="Esc">✕</button>
+            </div>
+          </div>
+          <div id="fsDirtyBanner" class="dirty-banner hidden" style="margin:10px 16px 0">
+            <span>${t('unsavedMsg')}</span>
+            <div class="btn-row">
+              <button type="button" id="fsSaveDirty" class="btn btn-sm btn-primary">${t('saveShort')}</button>
+              <button type="button" id="fsDiscardDirty" class="btn btn-sm btn-danger">${t('discardShort')}</button>
+            </div>
+          </div>
+          <div class="doc-main-body">
+            ${state.docMode === 'read'
+              ? `<div id="fsMdPreview" class="md-preview ${currentBody.trim() ? '' : 'md-empty'}">${currentBody.trim() ? renderMarkdown(currentBody) : escapeHtml(t('emptyDoc'))}</div>`
+              : `<textarea id="fsBody" class="textarea fs-textarea">${escapeHtml(currentBody)}</textarea>`
+            }
+          </div>
+        </div>
+        <aside class="doc-side">
+          <form id="fsMetaForm" class="card-box">
+            <div class="detail-meta">
+              <span class="badge badge-zone">${escapeHtml(node.zone)}</span>
+              <span class="list-item-sub">${escapeHtml(node.id)}</span>
+            </div>
+            <label style="font-size:11px;color:var(--muted)">Title</label>
+            <input id="fsTitle" class="input" value="${escapeHtml(node.title)}" />
+            <label style="font-size:11px;color:var(--muted)">Summary</label>
+            <input id="fsSummary" class="input" value="${escapeHtml(node.summary)}" />
+            <div class="form-row-2">
+              <div>
+                <label style="font-size:11px;color:var(--muted)">Status</label>
+                <select id="fsStatus" class="select">
+                  ${statusChoices.map((s) => `<option value="${s}" ${node.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label style="font-size:11px;color:var(--muted)">Zone</label>
+                <select id="fsZone" class="select">
+                  ${['public', 'auth', 'internal'].map((z) => `<option value="${z}" ${node.zone === z ? 'selected' : ''}>${z}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <label style="font-size:11px;color:var(--muted)">Links</label>
+            <input id="fsLinks" class="input" value="${escapeHtml((node.links || []).join(', '))}" />
+            <label style="font-size:11px;color:var(--muted)">Code refs</label>
+            <input id="fsRefs" class="input" value="${escapeHtml((node.code_refs || []).join(', '))}" />
+            ${node.id !== 'concept' ? `<button type="button" id="fsDeleteBtn" class="btn btn-sm btn-danger">${t('deleteNode')}</button>` : ''}
+          </form>
+          ${isCollision ? renderCollisionBoxHtml(node) : ''}
+          ${isWork ? renderReviewBoxHtml(node) : ''}
+          ${resolvedRefs && resolvedRefs.length > 0 ? renderCodeRefsBoxHtml(resolvedRefs) : ''}
+        </aside>
+      </div>
+    `;
+
+    const syncFsMetaToPanel = () => {
+      if ($('edTitle')) $('edTitle').value = $('fsTitle').value;
+      if ($('edSummary')) $('edSummary').value = $('fsSummary').value;
+      if ($('edStatus')) $('edStatus').value = $('fsStatus').value;
+      if ($('edZone')) $('edZone').value = $('fsZone').value;
+      if ($('edLinks')) $('edLinks').value = $('fsLinks').value;
+      if ($('edRefs')) $('edRefs').value = $('fsRefs').value;
+      if ($('fsTitleText')) $('fsTitleText').textContent = $('fsTitle').value;
     };
+
+    const saveFromFullscreen = async () => {
+      if ($('fsBody')) state.draftBody = $('fsBody').value;
+      await api(`/api/node/${encodeURIComponent(node.id)}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          title: $('fsTitle').value,
+          summary: $('fsSummary').value,
+          status: $('fsStatus').value,
+          zone: $('fsZone').value,
+          links: $('fsLinks').value.split(',').map((s) => s.trim()).filter(Boolean),
+          code_refs: $('fsRefs').value.split(',').map((s) => s.trim()).filter(Boolean),
+          body: state.draftBody
+        })
+      });
+      state.detailDirty = false;
+      $('dirtyBanner').classList.add('hidden');
+      $('fsDirtyBanner').classList.add('hidden');
+      showToast(t('savedToast'));
+      await refreshAll();
+    };
+
+    $('fsCloseBtn').onclick = () => closeFullscreenDoc();
+    $('fsSaveBtn').onclick = () => saveFromFullscreen();
+    $('fsSaveDirty').onclick = () => saveFromFullscreen();
+    $('fsDiscardDirty').onclick = () => closeFullscreenDoc(true);
+    $('fsCopyPrompt').onclick = () => copyAgentPrompt(node);
+    $('fsCopyPlain').onclick = () => copyPlainText($('fsBody') ? $('fsBody').value : state.draftBody);
+    if ($('fsDeleteBtn')) $('fsDeleteBtn').onclick = () => deleteCurrentNode(node);
+
+    $('fsDocRead').onclick = () => {
+      if ($('fsBody')) state.draftBody = $('fsBody').value;
+      syncFsMetaToPanel();
+      state.docMode = 'read';
+      renderFullscreenDoc();
+    };
+    $('fsDocEdit').onclick = () => {
+      syncFsMetaToPanel();
+      state.docMode = 'edit';
+      renderFullscreenDoc();
+      requestAnimationFrame(() => $('fsBody')?.focus());
+    };
+
+    if ($('fsMdPreview')) {
+      wireMarkdownCheckboxes($('fsMdPreview'), node);
+      $('fsMdPreview').ondblclick = (ev) => {
+        if (ev.target.closest('input, a, label')) return;
+        state.docMode = 'edit';
+        renderFullscreenDoc();
+        requestAnimationFrame(() => $('fsBody')?.focus());
+      };
+    }
+
+    if ($('fsBody')) {
+      $('fsBody').addEventListener('input', (ev) => {
+        state.draftBody = ev.target.value;
+        state.detailDirty = true;
+      });
+    }
+
+    $('fsMetaForm').addEventListener('input', () => {
+      state.detailDirty = true;
+      syncFsMetaToPanel();
+    });
+    $('fsMetaForm').addEventListener('change', () => {
+      state.detailDirty = true;
+      syncFsMetaToPanel();
+    });
+
+    wireNodeActionHandlers(modal, node);
+  }
+
+  function buildAgentPrompt(node) {
+    const cs = state.lang === 'cs';
+    if (node.type === 'collision') {
+      if (node.status === 'custom_proposal') {
+        return cs
+          ? `Přezkoumej moje vlastní řešení kolize ${node.id} (devmap context ${node.id}, devmap-plan).`
+          : `Review my custom solution for collision ${node.id} (devmap context ${node.id}, devmap-plan).`;
+      }
+      return cs
+        ? `Vyřeš kolizi ${node.id} (devmap context ${node.id}, devmap-plan).`
+        : `Resolve collision ${node.id} (devmap context ${node.id}, devmap-plan).`;
+    }
+    if (node.type === 'fix') {
+      return cs
+        ? `Oprav ${node.id} podle mapy (devmap context ${node.id}, devmap-fix).`
+        : `Fix ${node.id} using DevMap (devmap context ${node.id}, devmap-fix).`;
+    }
+    if (node.status === 'functional_ok') {
+      return cs
+        ? `Dolaď UI uzlu ${node.id} podle polish_note (devmap context ${node.id}, devmap-design).`
+        : `Polish UI for ${node.id} per polish_note (devmap context ${node.id}, devmap-design).`;
+    }
+    if (node.status === 'approved' || node.status === 'in_progress') {
+      return cs
+        ? `Implementuj ${node.id} podle devmap (devmap context ${node.id}).`
+        : `Implement ${node.id} using DevMap (devmap context ${node.id}).`;
+    }
+    if (node.status === 'idea' || node.status === 'planned') {
+      return cs
+        ? `Naplánuj ${node.id} a zkontroluj kolize (devmap context ${node.id}, devmap-plan).`
+        : `Plan ${node.id} and check collisions (devmap context ${node.id}, devmap-plan).`;
+    }
+    return `devmap context ${node.id}`;
+  }
+
+  async function copyTextToClipboard(txt, toastMsg) {
+    try {
+      await navigator.clipboard.writeText(txt);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    if (toastMsg) showToast(toastMsg);
+  }
+
+  function copyAgentPrompt(node) {
+    return copyTextToClipboard(buildAgentPrompt(node), t('promptCopiedToast'));
+  }
+
+  async function deleteCurrentNode(node) {
+    if (!node || node.id === 'concept') return;
+    if (!window.confirm(t('deleteConfirm'))) return;
+    await api(`/api/node/${encodeURIComponent(node.id)}`, { method: 'DELETE' });
+    state.detailDirty = false;
+    closeDetail(true);
+    showToast(t('deletedToast'));
+    await refreshAll();
+  }
+
+  async function openCodeSlice(ref) {
+    if (!ref) return;
+    const modal = $('codeSliceModal');
+    try {
+      const slice = await api(`/api/code-slice?ref=${encodeURIComponent(ref)}`);
+      const lines = String(slice.code || '').split('\n');
+      const refLoc = `${slice.file}:L${slice.startLine}-L${slice.endLine}`;
+      modal.innerHTML = `
+        <div class="code-modal-card">
+          <div class="code-modal-head">
+            <div class="detail-meta">
+              <span class="badge badge-info">${escapeHtml(slice.kind)}</span>
+              <strong>${escapeHtml(refLoc)}</strong>
+              ${slice.truncated ? '<span class="pill">truncated 150 lines</span>' : ''}
+            </div>
+            <div class="btn-row">
+              <button type="button" id="btnCopyCodeRef" class="btn btn-sm">${t('copyRef')}</button>
+              <button type="button" id="btnCloseCodeSlice" class="btn btn-sm btn-ghost">✕</button>
+            </div>
+          </div>
+          <div class="code-lines">
+            ${lines.map((ln, idx) => `<div class="code-line"><span class="code-line-num">${slice.startLine + idx}</span><span class="code-line-src">${escapeHtml(ln)}</span></div>`).join('')}
+          </div>
+        </div>
+      `;
+      modal.classList.remove('hidden');
+      $('btnCloseCodeSlice').onclick = () => modal.classList.add('hidden');
+      $('btnCopyCodeRef').onclick = () => copyTextToClipboard(refLoc, t('refCopiedToast'));
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
+  let cmdIndex = 0;
+  let cmdItems = [];
+
+  function openCmdPalette() {
+    const modal = $('cmdModal');
+    const inp = $('cmdInput');
+    inp.placeholder = t('cmdPlaceholder');
+    inp.value = '';
+    cmdIndex = 0;
+    modal.classList.remove('hidden');
+    renderCmdResults('');
+    requestAnimationFrame(() => inp.focus());
+  }
+
+  function closeCmdPalette() {
+    $('cmdModal').classList.add('hidden');
+  }
+
+  function renderCmdResults(q) {
+    const query = String(q || '').trim().toLowerCase();
+    const semNodes = (state.appState?.graph?.nodes || [])
+      .filter((n) => !query || `${n.id} ${n.title} ${n.summary}`.toLowerCase().includes(query))
+      .slice(0, 12)
+      .map((n) => ({ kind: 'node', id: n.id, title: n.title, sub: `${n.type} · ${n.status} · ${n.zone}`, badge: n.type }));
+
+    const symHits = Object.values(state.codeGraph?.symbols || {})
+      .filter((s) => !query || `${s.id} ${s.name}`.toLowerCase().includes(query))
+      .slice(0, 8)
+      .map((s) => ({ kind: 'code', id: s.id, title: s.name, sub: `${s.file}:L${s.startLine}-${s.endLine}`, badge: s.kind }));
+
+    cmdItems = [...semNodes, ...symHits];
+    if (cmdIndex >= cmdItems.length) cmdIndex = Math.max(0, cmdItems.length - 1);
+
+    const box = $('cmdResults');
+    box.innerHTML = cmdItems
+      .map(
+        (it, i) => `
+      <button type="button" class="cmd-item ${i === cmdIndex ? 'active' : ''}" data-idx="${i}">
+        <div class="cmd-item-main">
+          <strong>${escapeHtml(it.title)}</strong>
+          <span class="cmd-item-sub">${escapeHtml(it.sub)}</span>
+        </div>
+        <span class="pill">${escapeHtml(it.badge)}</span>
+      </button>`
+      )
+      .join('') || `<div class="list-item-sub" style="padding:10px">${t('noItems')}</div>`;
+
+    box.querySelectorAll('.cmd-item').forEach((btn) => {
+      btn.onclick = () => executeCmdItem(cmdItems[Number(btn.dataset.idx)]);
+    });
+  }
+
+  function executeCmdItem(item) {
+    if (!item) return;
+    closeCmdPalette();
+    if (item.kind === 'node') {
+      selectNode(item.id);
+    } else {
+      openCodeSlice(item.id);
+    }
   }
 
   async function saveCurrentEditForm() {
     if (!state.selectedId || !$('editNodeForm')) return;
+    if ($('edBody')) state.draftBody = $('edBody').value;
     await api(`/api/node/${encodeURIComponent(state.selectedId)}`, {
       method: 'PUT',
       body: JSON.stringify({
@@ -1328,7 +1793,7 @@
         zone: $('edZone').value,
         links: $('edLinks').value.split(',').map((s) => s.trim()).filter(Boolean),
         code_refs: $('edRefs').value.split(',').map((s) => s.trim()).filter(Boolean),
-        body: $('edBody').value
+        body: state.draftBody
       })
     });
     state.detailDirty = false;
@@ -1362,6 +1827,211 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  function sanitizeLinkUrl(raw) {
+    const u = String(raw || '').trim();
+    if (/^(javascript|data|vbscript):/i.test(u)) return null;
+    if (/^(https?:\/\/|\/|\.\/|\.\.\/|#)/i.test(u)) return u;
+    return null;
+  }
+
+  function formatInlineMarkdown(escapedText) {
+    const codeTokens = [];
+    let s = escapedText.replace(/`([^`\n]+)`/g, (_, code) => {
+      const idx = codeTokens.length;
+      codeTokens.push(`<code>${code}</code>`);
+      return `\u0000CODE${idx}\u0000`;
+    });
+
+    s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, rawHref) => {
+      const safe = sanitizeLinkUrl(rawHref.replace(/&amp;/g, '&'));
+      if (!safe) return label;
+      return `<a href="${escapeHtml(safe)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    });
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
+    s = s.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
+    s = s.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
+    s = s.replace(/\u0000CODE(\d+)\u0000/g, (_, i) => codeTokens[Number(i)]);
+    return s;
+  }
+
+  function renderMarkdown(mdText) {
+    const lines = String(mdText || '').replace(/\r\n/g, '\n').split('\n');
+    const out = [];
+    let i = 0;
+
+    while (i < lines.length) {
+      const line = lines[i];
+
+      // Fenced code block
+      const fenceMatch = line.match(/^\s*```([A-Za-z0-9_-]*)\s*$/);
+      if (fenceMatch) {
+        const codeLines = [];
+        i++;
+        while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) {
+          codeLines.push(escapeHtml(lines[i]));
+          i++;
+        }
+        i++;
+        out.push(`<pre class="md-pre"><code>${codeLines.join('\n')}</code></pre>`);
+        continue;
+      }
+
+      if (!line.trim()) {
+        i++;
+        continue;
+      }
+
+      // Horizontal rule
+      if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+        out.push('<hr />');
+        i++;
+        continue;
+      }
+
+      // Heading
+      const hMatch = line.match(/^\s*(#{1,4})\s+(.*)$/);
+      if (hMatch) {
+        const lvl = hMatch[1].length;
+        out.push(`<h${lvl}>${formatInlineMarkdown(escapeHtml(hMatch[2]))}</h${lvl}>`);
+        i++;
+        continue;
+      }
+
+      // Markdown table
+      if (line.includes('|') && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) {
+        const splitRow = (r) =>
+          r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => formatInlineMarkdown(escapeHtml(c.trim())));
+        const headers = splitRow(line);
+        i += 2;
+        const bodyRows = [];
+        while (i < lines.length && lines[i].includes('|') && lines[i].trim() !== '') {
+          bodyRows.push(splitRow(lines[i]));
+          i++;
+        }
+        out.push(
+          `<table class="md-table"><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead>` +
+            `<tbody>${bodyRows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+        );
+        continue;
+      }
+
+      // Blockquote
+      if (/^\s*>\s?/.test(line)) {
+        const bq = [];
+        while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+          bq.push(formatInlineMarkdown(escapeHtml(lines[i].replace(/^\s*>\s?/, ''))));
+          i++;
+        }
+        out.push(`<blockquote>${bq.join('<br />')}</blockquote>`);
+        continue;
+      }
+
+      // Unordered / task list
+      if (/^\s*[-*]\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
+          const rawItem = lines[i].replace(/^\s*[-*]\s+/, '');
+          const taskM = rawItem.match(/^\[( |x|X)\]\s+(.*)$/);
+          if (taskM) {
+            const checked = taskM[1].toLowerCase() === 'x';
+            items.push(
+              `<li class="md-task ${checked ? 'checked' : ''}"><label><input type="checkbox" class="md-check" data-line-index="${i}" ${checked ? 'checked' : ''} /><span>${formatInlineMarkdown(escapeHtml(taskM[2]))}</span></label></li>`
+            );
+          } else {
+            items.push(`<li>${formatInlineMarkdown(escapeHtml(rawItem))}</li>`);
+          }
+          i++;
+        }
+        out.push(`<ul>${items.join('')}</ul>`);
+        continue;
+      }
+
+      // Ordered list
+      if (/^\s*\d+\.\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+          const rawItem = lines[i].replace(/^\s*\d+\.\s+/, '');
+          items.push(`<li>${formatInlineMarkdown(escapeHtml(rawItem))}</li>`);
+          i++;
+        }
+        out.push(`<ol>${items.join('')}</ol>`);
+        continue;
+      }
+
+      // Paragraph
+      const pLines = [];
+      while (
+        i < lines.length &&
+        lines[i].trim() !== '' &&
+        !/^\s*(?:```|#{1,4}\s+|>\s?|[-*]\s+|\d+\.\s+|(?:-{3,}|\*{3,}|_{3,})\s*$)/.test(lines[i])
+      ) {
+        pLines.push(formatInlineMarkdown(escapeHtml(lines[i])));
+        i++;
+      }
+      out.push(`<p>${pLines.join('<br />')}</p>`);
+    }
+
+    return out.join('\n');
+  }
+
+  function markdownToPlainText(mdText) {
+    return String(mdText || '')
+      .replace(/\r\n/g, '\n')
+      .replace(/```[A-Za-z0-9_-]*\n?/g, '')
+      .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+      .replace(/^\s*>\s?/gm, '')
+      .replace(/^\s*[-*]\s+\[(x|X)\]\s+/gm, '[x] ')
+      .replace(/^\s*[-*]\s+\[\s\]\s+/gm, '[ ] ')
+      .replace(/^\s*[-*]\s+/gm, '• ')
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/__([^_]+)__/g, '$1')
+      .replace(/~~([^~]+)~~/g, '$1')
+      .replace(/(^|\s)\*([^*\n]+)\*(?=\s|$|[.,!?;:])/g, '$1$2')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  async function copyPlainText(mdText) {
+    const plain = markdownToPlainText(mdText);
+    try {
+      await navigator.clipboard.writeText(plain);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = plain;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    showToast(t('copiedToast'));
+  }
+
+  function wireMarkdownCheckboxes(container, node) {
+    container.querySelectorAll('.md-check').forEach((chk) => {
+      chk.addEventListener('change', async () => {
+        const idx = Number(chk.dataset.lineIndex);
+        const lines = String(state.draftBody || node.body || '').replace(/\r\n/g, '\n').split('\n');
+        if (idx >= 0 && idx < lines.length) {
+          lines[idx] = chk.checked
+            ? lines[idx].replace(/^(\s*[-*]\s+)\[ \]/, '$1[x]')
+            : lines[idx].replace(/^(\s*[-*]\s+)\[[xX]\]/, '$1[ ]');
+          state.draftBody = lines.join('\n');
+          await api(`/api/node/${encodeURIComponent(node.id)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ body: state.draftBody })
+          });
+          showToast(t('savedToast'));
+          await refreshAll();
+        }
+      });
+    });
   }
 
   function zoomAroundPoint(clientX, clientY, factor) {
@@ -1428,11 +2098,73 @@
     }
   });
 
+  $('docModal').addEventListener('click', (ev) => {
+    if (ev.target === $('docModal')) {
+      closeFullscreenDoc();
+    }
+  });
+  $('cmdModal').addEventListener('click', (ev) => {
+    if (ev.target === $('cmdModal')) closeCmdPalette();
+  });
+  $('codeSliceModal').addEventListener('click', (ev) => {
+    if (ev.target === $('codeSliceModal')) $('codeSliceModal').classList.add('hidden');
+  });
+
+  $('btnCmdPalette').onclick = () => openCmdPalette();
+  $('cmdInput').addEventListener('input', (ev) => {
+    cmdIndex = 0;
+    renderCmdResults(ev.target.value);
+  });
+  $('cmdInput').addEventListener('keydown', (ev) => {
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      if (cmdItems.length) {
+        cmdIndex = (cmdIndex + 1) % cmdItems.length;
+        renderCmdResults($('cmdInput').value);
+      }
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      if (cmdItems.length) {
+        cmdIndex = (cmdIndex - 1 + cmdItems.length) % cmdItems.length;
+        renderCmdResults($('cmdInput').value);
+      }
+    } else if (ev.key === 'Enter') {
+      ev.preventDefault();
+      executeCmdItem(cmdItems[cmdIndex]);
+    }
+  });
+
   window.addEventListener('keydown', (ev) => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+      ev.preventDefault();
+      if ($('cmdModal').classList.contains('hidden')) openCmdPalette();
+      else closeCmdPalette();
+      return;
+    }
+
     if (ev.key === 'Escape') {
-      if (!$('addModal').classList.contains('hidden')) $('addModal').classList.add('hidden');
+      if (!$('cmdModal').classList.contains('hidden')) closeCmdPalette();
+      else if (!$('codeSliceModal').classList.contains('hidden')) $('codeSliceModal').classList.add('hidden');
+      else if (!$('addModal').classList.contains('hidden')) $('addModal').classList.add('hidden');
+      else if (state.fullscreenOpen) closeFullscreenDoc();
       else if (!$('progressPopover').classList.contains('hidden')) $('progressPopover').classList.add('hidden');
       else closeDetail();
+      return;
+    }
+
+    const activeTag = document.activeElement?.tagName;
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+
+    const k = ev.key.toLowerCase();
+    if (k === 'f') {
+      fitToView();
+    } else if (k === 'n') {
+      openAddModal();
+    } else if (k === 'e' && state.selectedDetail) {
+      state.docMode = state.docMode === 'read' ? 'edit' : 'read';
+      if (state.fullscreenOpen) renderFullscreenDoc();
+      else renderDetailPanel(state.selectedDetail);
     }
   });
 
@@ -1509,6 +2241,7 @@
     renderHeader();
     renderCanvas();
     if (state.selectedDetail) renderDetailPanel(state.selectedDetail);
+    if (state.fullscreenOpen) renderFullscreenDoc();
   };
   $('btnTheme').onclick = () => {
     state.theme = state.theme === 'dark' ? 'light' : 'dark';

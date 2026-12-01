@@ -532,6 +532,31 @@ export function runChecks(projectRoot) {
     }
   }
 
+  // 8. Token-budget hygiene: oversized .md files (>200 lines) & missing 1-line summary
+  for (const n of nodes) {
+    if (!n.summary || !n.summary.trim()) {
+      issues.push({
+        level: 'warning',
+        code: 'MISSING_SUMMARY',
+        nodeId: n.id,
+        message: `Node "${n.id}" is missing a 1-line summary for low-token status output.`
+      });
+    }
+    try {
+      const lineCount = fs.readFileSync(n.absPath, 'utf8').split('\n').length;
+      if (lineCount > 200) {
+        issues.push({
+          level: 'warning',
+          code: 'OVERSIZED_NODE',
+          nodeId: n.id,
+          message: `Node "${n.id}" has ${lineCount} lines (>200). Split into smaller atomic nodes to save tokens.`
+        });
+      }
+    } catch {
+      // ignore read errors
+    }
+  }
+
   return {
     ok: issues.every((i) => i.level !== 'error'),
     errors: issues.filter((i) => i.level === 'error').length,
@@ -752,6 +777,46 @@ export function decideCollision(projectRoot, id, decision) {
   const err = new Error('Must provide chosen_option, custom_solution, or dismiss: true.');
   err.statusCode = 400;
   throw err;
+}
+
+export function deleteNodeFile(projectRoot, id) {
+  validateNodeId(id);
+  if (id === 'concept') {
+    const err = new Error('Cannot delete root concept node.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const loaded = loadProject(projectRoot);
+  const existing = loaded.nodes.find((n) => n.id === id);
+  if (!existing) {
+    const err = new Error(`Node "${id}" not found.`);
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const devmapDir = path.join(projectRoot, '.devmap');
+  const trashDir = path.join(devmapDir, '.trash');
+  fs.mkdirSync(trashDir, { recursive: true });
+  atomicWriteFile(path.join(trashDir, '.gitignore'), '*\n');
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const trashName = `${stamp}-${existing.type}-${existing.id}.md`;
+  const trashAbs = path.join(trashDir, trashName);
+
+  try {
+    fs.renameSync(existing.absPath, trashAbs);
+  } catch {
+    fs.copyFileSync(existing.absPath, trashAbs);
+    fs.unlinkSync(existing.absPath);
+  }
+
+  const graph = syncGraph(projectRoot, { scan: false });
+  return {
+    deleted: id,
+    trashPath: path.relative(projectRoot, trashAbs).split(path.sep).join('/'),
+    graph
+  };
 }
 
 function buildLauncherScripts(engineDir) {

@@ -9,7 +9,7 @@ Spojuje strukturovanou **Mind Mapu** projektu s lokálním **Graphify** grafem k
 - **Atomické `.md` soubory místo jednoho dlouhého dokumentu:** každý uzel má 1-řádkové `summary` a žije v samostatném souboru pod `.devmap/`.
 - **Agent nikdy nečte celé `graph.json` ani `code-graph.json`:** používá chirurgické CLI dotazy (`devmap status`, `devmap blueprint`, `devmap context <id>`, `devmap find`, `devmap impact`) a otevírá rovnou přesné řádky `StartLine-EndLine`.
 - **0-tokenový skener a kontroly:** inkrementální AST/regex sken kódu a kontrola kolizí (`devmap sync && devmap check`) běží čistě lokálně v Node.js bez LLM.
-- **Vizuální Mind Mapa (v0.2.0):** 6 pohledů (Strom ↔, Strom ↕, Radiální 360°, Zónové swimlanes, Kanban, Graphify), podpora touchpadu (2 prsty = posun, pinch = zoom ke kurzoru), sbalitelný levý panel, zavíratelný pravý panel s ochranou neuložených změn, výchozí angličtina (`devmap_lang`) a oddělená expozice služby vs. open-source/licence.
+- **Vizuální Mind Mapa (v0.3.0):** 6 pohledů (Strom ↔, Strom ↕, Radiální 360°, Zónové swimlanes, Kanban, Graphify), podpora touchpadu (2 prsty = posun, pinch = zoom ke kurzoru), sbalitelný levý panel, zavíratelný pravý panel s ochranou neuložených změn, formátovaný Markdown náhled + fullscreen čtečka/editor, tlačítko **Prompt pro agenta**, klikací náhled přesných řádků kódu (`Code Locations`), rychlá paleta `Ctrl+K`, bezpečné mazání do `.devmap/.trash/` a volitelné Git hooky (`devmap hook install`).
 
 ## Instalace
 ```bash

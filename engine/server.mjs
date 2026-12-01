@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   createNodeFile,
   decideCollision,
+  deleteNodeFile,
   loadCodeGraph,
   loadProject,
   runChecks,
@@ -63,6 +64,99 @@ function readJsonBody(req) {
       }
     });
     req.on('error', reject);
+  });
+}
+
+function sendCodeSlice(projectRoot, ref, res) {
+  if (!ref || !String(ref).trim()) {
+    const err = new Error('Missing ?ref= parameter');
+    err.statusCode = 400;
+    throw err;
+  }
+  const cleanRef = String(ref).trim();
+  const { project, codeGraph } = loadProject(projectRoot);
+
+  let filePart = cleanRef.split('#')[0];
+  let startLine = 1;
+  let endLine = 150;
+  let kind = 'file';
+  let signature = '';
+
+  const directSym = codeGraph?.symbols?.[cleanRef];
+  let sym = directSym;
+  if (!sym && cleanRef.includes('#')) {
+    const symName = cleanRef.slice(cleanRef.indexOf('#') + 1);
+    sym = (codeGraph?.files?.[filePart]?.symbols || []).find((s) => s.name === symName) || null;
+  }
+  if (sym) {
+    filePart = sym.file || filePart;
+    startLine = Math.max(1, Number(sym.startLine) || 1);
+    endLine = Math.max(startLine, Number(sym.endLine) || startLine);
+    kind = sym.kind || 'symbol';
+    signature = sym.signature || '';
+  }
+
+  let repoBase = path.resolve(projectRoot);
+  let relFile = filePart;
+  if (filePart.startsWith('@')) {
+    const slashIdx = filePart.indexOf('/');
+    const alias = slashIdx === -1 ? filePart.slice(1) : filePart.slice(1, slashIdx);
+    relFile = slashIdx === -1 ? '' : filePart.slice(slashIdx + 1);
+    const ext = (project.external_repos || []).find((r) => r && r.alias === alias);
+    if (!ext || !ext.path) {
+      const err = new Error(`External repo "@${alias}" not found`);
+      err.statusCode = 404;
+      throw err;
+    }
+    repoBase = path.isAbsolute(ext.path) ? path.resolve(ext.path) : path.resolve(projectRoot, ext.path);
+  }
+
+  const absFile = path.resolve(repoBase, relFile);
+  const relCheck = path.relative(repoBase, absFile);
+  if (!relFile || relCheck.startsWith('..') || path.isAbsolute(relCheck)) {
+    const err = new Error('Forbidden path');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  const baseName = path.basename(absFile).toLowerCase();
+  if (
+    baseName === '.env' ||
+    baseName.startsWith('.env.') ||
+    baseName.endsWith('.pem') ||
+    baseName.endsWith('.key') ||
+    baseName.startsWith('id_rsa')
+  ) {
+    const err = new Error('Access to sensitive files is forbidden');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (!fs.existsSync(absFile) || !fs.statSync(absFile).isFile()) {
+    const err = new Error(`File "${filePart}" not found`);
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const allLines = fs.readFileSync(absFile, 'utf8').replace(/\r\n/g, '\n').split('\n');
+  const totalLines = allLines.length;
+  const clampedStart = Math.min(Math.max(1, startLine), Math.max(1, totalLines));
+  const maxEnd = Math.min(totalLines, clampedStart + 149);
+  const clampedEnd = Math.min(maxEnd, Math.max(clampedStart, endLine));
+  const truncated = endLine > clampedEnd || (!sym && totalLines > 150);
+  const code = allLines.slice(clampedStart - 1, clampedEnd).join('\n');
+
+  sendJson(res, 200, {
+    ok: true,
+    ref: cleanRef,
+    file: filePart,
+    startLine: clampedStart,
+    endLine: clampedEnd,
+    totalLines,
+    kind,
+    signature,
+    code,
+    truncated
   });
 }
 
@@ -182,6 +276,11 @@ export async function startServer(projectRoot, options = {}) {
         return;
       }
 
+      if (req.method === 'GET' && pathname === '/api/code-slice') {
+        sendCodeSlice(projectRoot, reqUrl.searchParams.get('ref'), res);
+        return;
+      }
+
       if (req.method === 'GET' && pathname.startsWith('/api/node/')) {
         const id = decodeURIComponent(pathname.slice('/api/node/'.length));
         validateNodeId(id);
@@ -212,6 +311,16 @@ export async function startServer(projectRoot, options = {}) {
         const result = updateNodeFile(projectRoot, id, body);
         broadcast('update', { source: 'ui', id });
         sendJson(res, 200, { ok: true, node: result.node, graph: result.graph });
+        return;
+      }
+
+      if (req.method === 'DELETE' && pathname.startsWith('/api/node/')) {
+        const id = decodeURIComponent(pathname.slice('/api/node/'.length));
+        validateNodeId(id);
+        suppressWatchUntil = Date.now() + 400;
+        const result = deleteNodeFile(projectRoot, id);
+        broadcast('update', { source: 'ui', deleted: id });
+        sendJson(res, 200, { ok: true, ...result });
         return;
       }
 
