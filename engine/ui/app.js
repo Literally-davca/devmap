@@ -46,8 +46,14 @@
       customProposalTitle: 'Custom solution (agent will re-check for collisions)',
       submitCustom: 'Submit Custom Solution',
       reviewActions: 'Review Decision',
+      ideaActions: 'Idea Actions',
+      planActions: 'Planning Actions',
       notePlaceholder: 'Optional note (design polish feedback or verification note)...',
       markDone: 'Approve (Done)',
+      markApprove: 'Approve for work',
+      markPlan: 'Plan',
+      backToIdea: 'Back to Ideas',
+      blockedApproveHint: 'Resolve open blocker collision first',
       markFunctionalOk: 'Functional OK — Polish Design',
       returnProgress: 'Return to In Progress',
       createFix: 'Create Fix',
@@ -129,8 +135,14 @@
       customProposalTitle: 'Vlastní řešení (agent ho přezkoumá proti kolizím)',
       submitCustom: 'Odeslat vlastní řešení',
       reviewActions: 'Rozhodnutí po kontrole',
+      ideaActions: 'Akce s nápadem',
+      planActions: 'Plánování',
       notePlaceholder: 'Volitelná poznámka (např. co doladit v designu nebo co bylo ověřeno)...',
       markDone: 'Schválit (Done)',
+      markApprove: 'Schválit k realizaci',
+      markPlan: 'Naplánovat',
+      backToIdea: 'Vrátit do nápadů',
+      blockedApproveHint: 'Nejdřív vyřeš blokující kolizi',
       markFunctionalOk: 'Funkčně OK — ladit design',
       returnProgress: 'Vrátit do práce',
       createFix: 'Založit opravu',
@@ -1356,16 +1368,41 @@
   }
 
   function renderReviewBoxHtml(node) {
+    const blocked = Boolean(node.effectiveBlocked);
+    const approveDis = blocked ? `disabled title="${escapeHtml(t('blockedApproveHint'))}"` : '';
+    let heading = t('reviewActions');
+    let buttons = '';
+
+    if (node.status === 'idea') {
+      heading = t('ideaActions');
+      buttons = `
+        <button type="button" class="btn btn-sm btn-primary btn-work-status" data-next-status="planned">${t('markPlan')}</button>
+        <button type="button" class="btn btn-sm btn-success btn-work-status" data-next-status="approved" ${approveDis}>${t('markApprove')}</button>
+        <button type="button" class="btn btn-sm btn-danger btn-work-status" data-next-status="rejected">${t('markRejected')}</button>
+      `;
+    } else if (node.status === 'planned' || node.status === 'blocked') {
+      heading = t('planActions');
+      buttons = `
+        <button type="button" class="btn btn-sm btn-success btn-work-status" data-next-status="approved" ${approveDis}>${t('markApprove')}</button>
+        <button type="button" class="btn btn-sm btn-work-status" data-next-status="idea">${t('backToIdea')}</button>
+        <button type="button" class="btn btn-sm btn-danger btn-work-status" data-next-status="rejected">${t('markRejected')}</button>
+      `;
+    } else {
+      buttons = `
+        <button type="button" class="btn btn-sm btn-success btn-work-status" data-next-status="done">${t('markDone')}</button>
+        <button type="button" class="btn btn-sm btn-pink btn-work-status" data-next-status="functional_ok">${t('markFunctionalOk')}</button>
+        <button type="button" class="btn btn-sm btn-work-status" data-next-status="in_progress">${t('returnProgress')}</button>
+        <button type="button" id="btnActFix" class="btn btn-sm btn-warning">${t('createFix')}</button>
+        <button type="button" class="btn btn-sm btn-danger btn-work-status" data-next-status="rejected">${t('markRejected')}</button>
+      `;
+    }
+
     return `
       <div class="card-box">
-        <strong style="font-size:12px">${t('reviewActions')}</strong>
+        <strong style="font-size:12px">${heading}</strong>
         <input id="reviewNoteInput" class="input" placeholder="${t('notePlaceholder')}" value="${escapeHtml(node.polish_note || node.done_note || '')}" />
         <div class="btn-row">
-          <button id="btnActDone" class="btn btn-sm btn-success">${t('markDone')}</button>
-          <button id="btnActPolish" class="btn btn-sm btn-pink">${t('markFunctionalOk')}</button>
-          <button id="btnActBack" class="btn btn-sm">${t('returnProgress')}</button>
-          <button id="btnActFix" class="btn btn-sm btn-warning">${t('createFix')}</button>
-          <button id="btnActReject" class="btn btn-sm btn-danger">${t('markRejected')}</button>
+          ${buttons}
         </div>
       </div>
     `;
@@ -1411,10 +1448,10 @@
       };
     }
 
-    const btnDone = container.querySelector('#btnActDone');
-    if (btnDone) {
+    const workBtns = container.querySelectorAll('.btn-work-status[data-next-status]');
+    if (workBtns.length > 0) {
       const sendWorkStatus = async (status) => {
-        const note = container.querySelector('#reviewNoteInput').value.trim();
+        const note = container.querySelector('#reviewNoteInput')?.value.trim() || '';
         state.detailDirty = false;
         await api(`/api/node/${encodeURIComponent(node.id)}`, {
           method: 'PUT',
@@ -1423,11 +1460,17 @@
         showToast(t('savedToast'));
         await refreshAll();
       };
-      btnDone.onclick = () => sendWorkStatus('done');
-      container.querySelector('#btnActPolish').onclick = () => sendWorkStatus('functional_ok');
-      container.querySelector('#btnActBack').onclick = () => sendWorkStatus('in_progress');
-      container.querySelector('#btnActReject').onclick = () => sendWorkStatus('rejected');
-      container.querySelector('#btnActFix').onclick = () => {
+      workBtns.forEach((btn) => {
+        btn.onclick = () => {
+          if (btn.disabled) return;
+          sendWorkStatus(btn.dataset.nextStatus);
+        };
+      });
+    }
+
+    const btnActFix = container.querySelector('#btnActFix');
+    if (btnActFix) {
+      btnActFix.onclick = () => {
         openAddModal({
           type: 'fix',
           links: node.id,

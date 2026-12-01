@@ -795,6 +795,13 @@ test('UI assets default to English and expose 6 views, touchpad mode, collapsibl
   const queriesSrc = fs.readFileSync(path.join(REPO_ROOT, 'engine', 'queries.mjs'), 'utf8');
   assert.ok(queriesSrc.includes('PLANNED ('));
   assert.ok(queriesSrc.includes('IDEAS ('));
+
+  // Regression guard: stage-aware action buttons (idea/planned vs active/review + blocked guard)
+  const reviewSlice = js.slice(js.indexOf('function renderReviewBoxHtml('), js.indexOf('function renderCodeRefsBoxHtml('));
+  assert.ok(reviewSlice.includes('data-next-status="planned"'));
+  assert.ok(reviewSlice.includes('data-next-status="approved"'));
+  assert.ok(reviewSlice.includes('node.effectiveBlocked'));
+  assert.ok(reviewSlice.includes('data-next-status="done"'));
 });
 
 test('deleteNodeFile and DELETE /api/node/:id move nodes to .devmap/.trash and protect concept', async () => {
