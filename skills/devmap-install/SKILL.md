@@ -26,7 +26,7 @@ Never invoke `npm` from PowerShell if script execution policy blocks `.ps1`. Use
    `devmap update --check` (or `node "<devmap-home>/engine/cli.mjs" update --check --repo Literally-davca/devmap`).
 2. Report `currentVersion`, `latestVersion`, and release notes to the user.
 3. If an update is available and approved, run:
-   `devmap update` (fetches tags, checks out latest release, refreshes all 7 skills, `rules/AGENTS.md`, Antigravity plugin, and CLI shims).
+   `devmap update` (fetches tags, checks out latest release, refreshes all 8 skills, `rules/AGENTS.md`, Antigravity plugin, and CLI shims).
    - **Safety:** Never pass `--force` over a dirty working tree without explicit user approval.
 
 ## Mode C: Upgrade / Migrate Existing Project `.devmap/` Files (Lossless)
@@ -43,5 +43,5 @@ When DevMap updates its schema/formatting or a project already has `.devmap/` fr
 - Run `devmap version` (or `~/.devmap/bin/devmap.cmd version` on Windows).
 - Always finish by showing the user a concise summary with:
   1. The installed/updated **DevMap version** (`devmap version`),
-  2. All **available skills** and their levels/modes (`devmap-map`: `quick` | `standard` | `external`; `devmap-concept`: `exposure` + `source`; `devmap-plan`: `blocker` | `warning` + 4 collision types; `devmap-install`: `install` | `update` | `migrate`; plus `devmap`, `devmap-fix`, `devmap-design`),
+  2. All **available skills** and their levels/modes (`devmap-map`: `quick` | `standard` | `external`; `devmap-feature`: `small` | `feature` | `big`; `devmap-concept`: `exposure` + `source`; `devmap-plan`: `blocker` | `warning` + 4 collision types; `devmap-install`: `install` | `update` | `migrate`; plus `devmap`, `devmap-fix`, `devmap-design`),
   3. In Antigravity, updated skills/plugin load automatically on the next turn; manage via `[devmap](customization://devmap)`.

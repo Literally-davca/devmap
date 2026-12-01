@@ -82,6 +82,8 @@
       docLabel: 'Document',
       copyPrompt: 'Prompt',
       promptCopiedToast: 'Agent prompt copied',
+      designIdeaBtn: '✨ Design feature',
+      designPromptCopiedToast: 'Feature design prompt copied',
       deleteNode: 'Delete',
       deleteConfirm: 'Move this node to .devmap/.trash/?',
       deletedToast: 'Moved to .devmap/.trash/',
@@ -171,6 +173,8 @@
       docLabel: 'Dokument',
       copyPrompt: 'Prompt',
       promptCopiedToast: 'Prompt pro agenta zkopírován',
+      designIdeaBtn: '✨ Rozpracovat funkci',
+      designPromptCopiedToast: 'Prompt pro rozpracování funkce zkopírován',
       deleteNode: 'Smazat',
       deleteConfirm: 'Přesunout tento uzel do .devmap/.trash/?',
       deletedToast: 'Přesunuto do .devmap/.trash/',
@@ -1376,6 +1380,7 @@
     if (node.status === 'idea') {
       heading = t('ideaActions');
       buttons = `
+        <button type="button" class="btn btn-sm btn-design-idea-prompt">${t('designIdeaBtn')}</button>
         <button type="button" class="btn btn-sm btn-primary btn-work-status" data-next-status="planned">${t('markPlan')}</button>
         <button type="button" class="btn btn-sm btn-success btn-work-status" data-next-status="approved" ${approveDis}>${t('markApprove')}</button>
         <button type="button" class="btn btn-sm btn-danger btn-work-status" data-next-status="rejected">${t('markRejected')}</button>
@@ -1466,6 +1471,11 @@
           sendWorkStatus(btn.dataset.nextStatus);
         };
       });
+    }
+
+    const btnDesignIdea = container.querySelector('.btn-design-idea-prompt');
+    if (btnDesignIdea) {
+      btnDesignIdea.onclick = () => copyTextToClipboard(buildFeatureDesignPrompt(node), t('designPromptCopiedToast'));
     }
 
     const btnActFix = container.querySelector('#btnActFix');
@@ -1674,6 +1684,13 @@
     wireNodeActionHandlers(modal, node);
   }
 
+  function buildFeatureDesignPrompt(node) {
+    const cs = state.lang === 'cs';
+    return cs
+      ? `Rozpracuj nápad ${node.id} pomocí devmap-feature (devmap context ${node.id}, projdi rozhodnutí, okrajové stavy, případný rozpad u Big a navazující nápady).`
+      : `Design idea ${node.id} using devmap-feature (devmap context ${node.id}, walk through decisions, edge states, Big split if needed, and follow-up ideas).`;
+  }
+
   function buildAgentPrompt(node) {
     const cs = state.lang === 'cs';
     if (node.type === 'collision') {
@@ -1701,7 +1718,10 @@
         ? `Implementuj ${node.id} podle devmap (devmap context ${node.id}).`
         : `Implement ${node.id} using DevMap (devmap context ${node.id}).`;
     }
-    if (node.status === 'idea' || node.status === 'planned') {
+    if (node.status === 'idea') {
+      return buildFeatureDesignPrompt(node);
+    }
+    if (node.status === 'planned' || node.status === 'blocked') {
       return cs
         ? `Naplánuj ${node.id} a zkontroluj kolize (devmap context ${node.id}, devmap-plan).`
         : `Plan ${node.id} and check collisions (devmap context ${node.id}, devmap-plan).`;

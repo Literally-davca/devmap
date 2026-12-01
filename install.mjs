@@ -8,7 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = __dirname;
 const HOME = os.homedir();
 
-const SKILLS = ['devmap', 'devmap-concept', 'devmap-map', 'devmap-plan', 'devmap-fix', 'devmap-design', 'devmap-install'];
+const SKILLS = ['devmap', 'devmap-concept', 'devmap-map', 'devmap-feature', 'devmap-plan', 'devmap-fix', 'devmap-design', 'devmap-install'];
 const SKILL_CATALOG = [
   {
     name: 'devmap',
@@ -26,8 +26,13 @@ const SKILL_CATALOG = [
     levels: 'levels: quick | standard | external'
   },
   {
+    name: 'devmap-feature',
+    summary: 'Collaborative feature design partner & profile-gated idea shaper',
+    levels: 'levels: small | feature | big'
+  },
+  {
     name: 'devmap-plan',
-    summary: 'Feature design & collision resolver',
+    summary: 'Technical collision planning, options & blocker locks',
     levels: 'severity: blocker | warning; types: technical | security | architecture | product'
   },
   {

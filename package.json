@@ -1,6 +1,6 @@
 {
   "name": "devmap",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": "Universal token-saving architecture mind map, collision resolver, fix tracker, and code graph across coding agents.",
   "type": "module",
   "license": "MIT",

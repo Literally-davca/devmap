@@ -5,7 +5,7 @@ description: Plan a feature in .devmap/ without bloating a single file. Checks i
 
 # DevMap Feature & Collision Planning
 
-Plan atomically into `.devmap/features/<id>.md` and `.devmap/collisions/<id>.md`.
+If scope, UX, or product decisions are still unclear — or you are shaping a rough `idea` — run `devmap-feature` first. Plan atomically into `.devmap/features/<id>.md` and `.devmap/collisions/<id>.md`.
 
 ## 1. Check Impact & Memory First (Low Tokens)
 1. Run `devmap find <topic>` and `devmap history <topic>` (avoid re-proposing `rejected` ideas unless circumstances changed).

@@ -796,12 +796,22 @@ test('UI assets default to English and expose 6 views, touchpad mode, collapsibl
   assert.ok(queriesSrc.includes('PLANNED ('));
   assert.ok(queriesSrc.includes('IDEAS ('));
 
-  // Regression guard: stage-aware action buttons (idea/planned vs active/review + blocked guard)
+  // Regression guard: stage-aware action buttons (idea/planned vs active/review + blocked guard + devmap-feature idea prompt)
   const reviewSlice = js.slice(js.indexOf('function renderReviewBoxHtml('), js.indexOf('function renderCodeRefsBoxHtml('));
+  assert.ok(reviewSlice.includes('btn-design-idea-prompt'));
   assert.ok(reviewSlice.includes('data-next-status="planned"'));
   assert.ok(reviewSlice.includes('data-next-status="approved"'));
   assert.ok(reviewSlice.includes('node.effectiveBlocked'));
   assert.ok(reviewSlice.includes('data-next-status="done"'));
+
+  const handlersSlice = js.slice(js.indexOf('function wireNodeActionHandlers('), js.indexOf('function openFullscreenDoc('));
+  assert.ok(handlersSlice.includes('.btn-design-idea-prompt'));
+  assert.ok(handlersSlice.includes('buildFeatureDesignPrompt'));
+
+  const promptSlice = js.slice(js.indexOf('function buildFeatureDesignPrompt('), js.indexOf('async function copyTextToClipboard('));
+  assert.ok(promptSlice.includes('devmap-feature'));
+  assert.ok(promptSlice.includes("node.status === 'idea'"));
+  assert.ok(promptSlice.includes('buildFeatureDesignPrompt(node)'));
 });
 
 test('deleteNodeFile and DELETE /api/node/:id move nodes to .devmap/.trash and protect concept', async () => {
@@ -917,4 +927,35 @@ test('installGitHooks, getGitHookStatus, and removeGitHooks preserve existing ho
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('devmap-feature skill is lean, universal, profile-gated, and registered in installer', () => {
+  const skillPath = path.join(REPO_ROOT, 'skills', 'devmap-feature', 'SKILL.md');
+  const refsPath = path.join(REPO_ROOT, 'skills', 'devmap-feature', 'references', 'feature-questions.md');
+  assert.ok(fs.existsSync(skillPath));
+  assert.ok(fs.existsSync(refsPath));
+
+  const skillText = fs.readFileSync(skillPath, 'utf8');
+  const refsText = fs.readFileSync(refsPath, 'utf8');
+  const lineCount = skillText.split(/\r?\n/).length;
+
+  assert.ok(lineCount < 130, `devmap-feature/SKILL.md too long (${lineCount} lines)`);
+  assert.ok(skillText.includes('name: devmap-feature'));
+  assert.ok(skillText.includes('small') && skillText.includes('feature') && skillText.includes('big'));
+  assert.ok(skillText.includes('status: idea'));
+  assert.ok(skillText.includes('references/feature-questions.md'));
+  assert.ok(skillText.includes('open-source') && skillText.includes('skip'));
+  assert.ok(!/Empty Pockets|ep-feature-design|Wander Way|Swarm Swipe|Form Forge/i.test(skillText));
+
+  assert.ok(refsText.includes('## Applicability Gate'));
+  assert.ok(refsText.includes('## 1. User & Purpose'));
+  assert.ok(refsText.includes('## 2. Edge States & UX'));
+  assert.ok(refsText.includes('## 3. System, Architecture & Costs'));
+  assert.ok(refsText.includes('## 4. Privacy, Abuse & External Rules'));
+  assert.ok(refsText.includes('## Red Flags'));
+  assert.ok(!/Empty Pockets|ep-feature-design|Wander Way|Swarm Swipe|Form Forge/i.test(refsText));
+
+  const installSrc = fs.readFileSync(path.join(REPO_ROOT, 'install.mjs'), 'utf8');
+  assert.ok(installSrc.includes("'devmap-feature'"));
+  assert.ok(installSrc.includes('levels: small | feature | big'));
 });

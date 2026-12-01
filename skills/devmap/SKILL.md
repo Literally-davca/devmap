@@ -31,7 +31,8 @@ Know **what** to do and **where** to edit while burning minimal tokens.
 ## Related Skills (Load Only When Needed)
 - New project / exposure & license / concept: `devmap-concept`
 - Map or remap existing / external codebase: `devmap-map`
-- New feature / collisions / solution options: `devmap-plan`
+- Collaborative feature design / shape an idea (`small` | `feature` | `big`): `devmap-feature`
+- Technical collisions / solution options / blocker locks: `devmap-plan`
 - Bugs / regressions / `fixes/` branch: `devmap-fix`
 - Design direction / `functional_ok` UI polish: `devmap-design`
 - Install / update DevMap from GitHub: `devmap-install`
