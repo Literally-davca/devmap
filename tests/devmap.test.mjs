@@ -785,12 +785,16 @@ test('UI assets default to English and expose 6 views, touchpad mode, collapsibl
   assert.ok(js.includes('function openCmdPalette('));
   assert.ok(js.includes("method: 'DELETE'"));
 
-  // Regression guard: Kanban excludes concept/design/module, avoids active & duplicate blocked cards, sorts planned before idea
+  // Regression guard: Kanban excludes concept/design/module, separates idea and planned into own columns, avoids duplicate blocked cards
   const kanbanSlice = js.slice(js.indexOf('function renderKanban()'), js.indexOf('function renderGraphify()'));
   assert.ok(kanbanSlice.includes("n.type === 'feature' || n.type === 'fix' || n.type === 'collision'"));
   assert.ok(!kanbanSlice.includes("n.status === 'active'"));
-  assert.ok(kanbanSlice.includes("!n.effectiveBlocked && (n.status === 'idea' || n.status === 'planned')"));
-  assert.ok(kanbanSlice.includes("a.status === 'planned' ? -1 : 1"));
+  assert.ok(kanbanSlice.includes("!n.effectiveBlocked && n.status === 'idea'"));
+  assert.ok(kanbanSlice.includes("!n.effectiveBlocked && n.status === 'planned'"));
+
+  const queriesSrc = fs.readFileSync(path.join(REPO_ROOT, 'engine', 'queries.mjs'), 'utf8');
+  assert.ok(queriesSrc.includes('PLANNED ('));
+  assert.ok(queriesSrc.includes('IDEAS ('));
 });
 
 test('deleteNodeFile and DELETE /api/node/:id move nodes to .devmap/.trash and protect concept', async () => {

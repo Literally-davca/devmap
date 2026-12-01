@@ -65,7 +65,8 @@
       stActive: 'In Progress',
       stApproved: 'Approved',
       stBlocked: 'Blocked',
-      stPlanned: 'Planned / Ideas',
+      stPlanned: 'Planned',
+      stIdea: 'Ideas',
       readMode: 'Read',
       editMode: 'Edit',
       fullscreen: 'Fullscreen',
@@ -147,7 +148,8 @@
       stActive: 'Rozpracováno',
       stApproved: 'Schváleno',
       stBlocked: 'Blokováno',
-      stPlanned: 'Nápady / Plán',
+      stPlanned: 'Naplánováno',
+      stIdea: 'Nápady',
       readMode: 'Číst',
       editMode: 'Upravit',
       fullscreen: 'Celá obrazovka',
@@ -299,7 +301,8 @@
       in_progress: 0,
       approved: 0,
       blocked: 0,
-      planned: 0
+      planned: 0,
+      idea: 0
     };
     for (const n of work) {
       if (n.status === 'done') counts.done++;
@@ -308,7 +311,8 @@
       else if (n.effectiveBlocked || n.status === 'blocked') counts.blocked++;
       else if (n.status === 'in_progress') counts.in_progress++;
       else if (n.status === 'approved') counts.approved++;
-      else counts.planned++;
+      else if (n.status === 'planned') counts.planned++;
+      else counts.idea++;
     }
     return counts;
   }
@@ -344,7 +348,8 @@
       { key: 'in_progress', label: t('stActive'), count: c.in_progress, color: 'var(--warning)' },
       { key: 'approved', label: t('stApproved'), count: c.approved, color: '#38bdf8' },
       { key: 'blocked', label: t('stBlocked'), count: c.blocked, color: 'var(--danger)' },
-      { key: 'planned', label: t('stPlanned'), count: c.planned, color: 'var(--muted)' }
+      { key: 'planned', label: t('stPlanned'), count: c.planned, color: '#60a5fa' },
+      { key: 'idea', label: t('stIdea'), count: c.idea, color: 'var(--muted)' }
     ];
     const pop = $('progressPopover');
     pop.innerHTML = rows
@@ -481,6 +486,7 @@
       case 'review': return 'var(--primary)';
       case 'in_progress': return 'var(--warning)';
       case 'approved': return '#38bdf8';
+      case 'planned': return '#60a5fa';
       case 'rejected': return '#64748b';
       default: return 'var(--border)';
     }
@@ -494,9 +500,7 @@
       if (node.type !== 'feature' && node.type !== 'fix') return false;
       if (state.filterStatus === 'blocked') {
         if (!(node.effectiveBlocked || node.status === 'blocked')) return false;
-      } else if (state.filterStatus === 'planned') {
-        if (node.effectiveBlocked || (node.status !== 'planned' && node.status !== 'idea')) return false;
-      } else if (state.filterStatus === 'in_progress' || state.filterStatus === 'approved') {
+      } else if (state.filterStatus === 'planned' || state.filterStatus === 'idea' || state.filterStatus === 'in_progress' || state.filterStatus === 'approved') {
         if (node.effectiveBlocked || node.status !== state.filterStatus) return false;
       } else if (node.status !== state.filterStatus) {
         return false;
@@ -858,25 +862,23 @@
       .filter(matchesFilter);
 
     const cols = [
-      { key: 'planned', title: t('stPlanned'), match: (n) => !n.effectiveBlocked && (n.status === 'idea' || n.status === 'planned') },
-      { key: 'blocked', title: t('stBlocked'), match: (n) => n.status !== 'done' && n.status !== 'rejected' && (n.effectiveBlocked || n.status === 'blocked' || (n.type === 'collision' && n.status === 'open')) },
-      { key: 'approved', title: t('stApproved'), match: (n) => !n.effectiveBlocked && n.status === 'approved' },
-      { key: 'in_progress', title: t('stActive'), match: (n) => !n.effectiveBlocked && (n.status === 'in_progress' || n.status === 'custom_proposal') },
-      { key: 'review', title: t('stReview'), match: (n) => !n.effectiveBlocked && n.status === 'review' },
-      { key: 'functional_ok', title: t('stPolish'), match: (n) => !n.effectiveBlocked && n.status === 'functional_ok' },
-      { key: 'done', title: t('stDone'), match: (n) => n.status === 'done' || n.status === 'resolved' }
+      { key: 'idea', title: t('stIdea'), dot: 'var(--muted)', match: (n) => !n.effectiveBlocked && n.status === 'idea' },
+      { key: 'planned', title: t('stPlanned'), dot: '#60a5fa', match: (n) => !n.effectiveBlocked && n.status === 'planned' },
+      { key: 'blocked', title: t('stBlocked'), dot: 'var(--danger)', match: (n) => n.status !== 'done' && n.status !== 'rejected' && (n.effectiveBlocked || n.status === 'blocked' || (n.type === 'collision' && n.status === 'open')) },
+      { key: 'approved', title: t('stApproved'), dot: '#38bdf8', match: (n) => !n.effectiveBlocked && n.status === 'approved' },
+      { key: 'in_progress', title: t('stActive'), dot: 'var(--warning)', match: (n) => !n.effectiveBlocked && (n.status === 'in_progress' || n.status === 'custom_proposal') },
+      { key: 'review', title: t('stReview'), dot: 'var(--primary)', match: (n) => !n.effectiveBlocked && n.status === 'review' },
+      { key: 'functional_ok', title: t('stPolish'), dot: 'var(--pink)', match: (n) => !n.effectiveBlocked && n.status === 'functional_ok' },
+      { key: 'done', title: t('stDone'), dot: 'var(--success)', match: (n) => n.status === 'done' || n.status === 'resolved' }
     ];
 
     for (const col of cols) {
       const items = nodes.filter(col.match);
-      if (col.key === 'planned') {
-        items.sort((a, b) => (a.status === b.status ? 0 : a.status === 'planned' ? -1 : 1));
-      }
       const colEl = document.createElement('div');
       colEl.className = 'kanban-col';
       colEl.innerHTML = `
         <div class="kanban-col-head">
-          <span>${escapeHtml(col.title)}</span>
+          <span class="pop-left"><span class="pop-dot" style="background:${col.dot}"></span>${escapeHtml(col.title)}</span>
           <span class="pill">${items.length}</span>
         </div>
         <div class="kanban-col-body"></div>

@@ -27,7 +27,8 @@ export function queryStatus(projectRoot) {
   const openFixes = nodes.filter(
     (n) => n.type === 'fix' && n.status !== 'done' && n.status !== 'rejected'
   );
-  const planned = work.filter((n) => n.status === 'planned' || n.status === 'idea').slice(0, 8);
+  const planned = work.filter((n) => n.status === 'planned');
+  const ideas = work.filter((n) => n.status === 'idea');
   const doneCount = work.filter((n) => n.status === 'done').length;
 
   const lines = [];
@@ -79,8 +80,12 @@ export function queryStatus(projectRoot) {
     for (const n of openFixes) lines.push(formatNodeLine(n, `status=${n.status}`));
   }
   if (planned.length > 0) {
-    lines.push('\nPLANNED_AND_IDEAS (top):');
-    for (const n of planned) lines.push(formatNodeLine(n, `status=${n.status}`));
+    lines.push(`\nPLANNED (${planned.length}, top 12):`);
+    for (const n of planned.slice(0, 12)) lines.push(formatNodeLine(n));
+  }
+  if (ideas.length > 0) {
+    lines.push(`\nIDEAS (${ideas.length}, top 5):`);
+    for (const n of ideas.slice(0, 5)) lines.push(formatNodeLine(n));
   }
 
   if (checks.errors > 0) {
@@ -102,6 +107,8 @@ export function queryStatus(projectRoot) {
         functionalOk: functionalOk.length,
         review: review.length,
         openFixes: openFixes.length,
+        planned: planned.length,
+        ideas: ideas.length,
         done: doneCount
       },
       checks
