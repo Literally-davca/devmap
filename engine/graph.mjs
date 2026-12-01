@@ -114,6 +114,7 @@ function readMarkdownNode(absPath, projectRoot, fallbackType, fallbackId, defaul
     affects: asStringArray(data.affects),
     code_refs: asStringArray(data.code_refs),
     implemented_in: asStringArray(data.implemented_in),
+    verify_at: asStringArray(data.verify_at),
     severity: data.severity === 'warning' ? 'warning' : 'blocker',
     collision_type: data.collision_type ? String(data.collision_type) : 'technical',
     options: type === 'collision' ? normalizeOptions(data.options) : [],
@@ -267,6 +268,7 @@ export function syncGraph(projectRoot, options = {}) {
       affects: n.affects,
       code_refs: n.code_refs,
       implemented_in: n.implemented_in,
+      verify_at: n.verify_at.length > 0 ? n.verify_at : undefined,
       severity: n.type === 'collision' ? n.severity : undefined,
       collision_type: n.type === 'collision' ? n.collision_type : undefined,
       chosen_option: n.type === 'collision' ? n.chosen_option : undefined,
@@ -615,6 +617,14 @@ export function runChecks(projectRoot) {
         });
       }
     }
+    if ((n.type === 'feature' || n.type === 'fix') && n.status === 'review' && n.verify_at.length === 0) {
+      issues.push({
+        level: 'info',
+        code: 'MISSING_VERIFY_AT',
+        nodeId: n.id,
+        message: `Node "${n.id}" is in "review" without verify_at locations. Add --verify "<where to check in app/service>".`
+      });
+    }
   }
 
   return {
@@ -697,6 +707,8 @@ export function createNodeFile(projectRoot, payload) {
 
   if (type === 'feature' || type === 'fix') {
     fm.implemented_in = asStringArray(payload.implemented_in);
+    const verifyList = asStringArray(payload.verify_at);
+    if (verifyList.length > 0) fm.verify_at = verifyList;
   }
   if (type === 'collision') {
     fm.severity = payload.severity === 'warning' ? 'warning' : 'blocker';
@@ -763,6 +775,10 @@ export function updateNodeFile(projectRoot, id, patch) {
   if (patch.affects !== undefined) fm.affects = asStringArray(patch.affects);
   if (patch.code_refs !== undefined) fm.code_refs = asStringArray(patch.code_refs);
   if (patch.implemented_in !== undefined) fm.implemented_in = asStringArray(patch.implemented_in);
+  if (patch.verify_at !== undefined) {
+    const verifyList = asStringArray(patch.verify_at);
+    fm.verify_at = verifyList.length > 0 ? verifyList : undefined;
+  }
   if (patch.severity !== undefined) fm.severity = patch.severity === 'warning' ? 'warning' : 'blocker';
   if (patch.collision_type !== undefined) fm.collision_type = String(patch.collision_type);
   if (patch.options !== undefined) fm.options = normalizeOptions(patch.options);
@@ -1197,6 +1213,10 @@ export function migrateProject(projectRoot, options = {}, engineDir = '') {
     };
     if (nodeType === 'feature' || nodeType === 'fix') {
       nextFm.implemented_in = asStringArray(data.implemented_in);
+      if (data.verify_at !== undefined) {
+        const verifyList = asStringArray(data.verify_at);
+        if (verifyList.length > 0) nextFm.verify_at = verifyList;
+      }
     }
     if (nodeType === 'collision') {
       nextFm.severity = data.severity === 'warning' ? 'warning' : 'blocker';

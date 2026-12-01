@@ -84,6 +84,13 @@
       promptCopiedToast: 'Agent prompt copied',
       designIdeaBtn: '✨ Design feature',
       designPromptCopiedToast: 'Feature design prompt copied',
+      linkedNodesHead: 'Linked Nodes',
+      linkExtends: 'Links to',
+      linkExtendedBy: 'Extended by',
+      verifyAtHead: 'Where to verify',
+      verifyAtEmpty: 'No verification locations specified yet.',
+      verifyAtField: 'Where to verify (1 location per line)',
+      verifyCopiedToast: 'Verification step copied',
       deleteNode: 'Delete',
       deleteConfirm: 'Move this node to .devmap/.trash/?',
       deletedToast: 'Moved to .devmap/.trash/',
@@ -175,6 +182,13 @@
       promptCopiedToast: 'Prompt pro agenta zkopírován',
       designIdeaBtn: '✨ Rozpracovat funkci',
       designPromptCopiedToast: 'Prompt pro rozpracování funkce zkopírován',
+      linkedNodesHead: 'Propojené uzly',
+      linkExtends: 'Navazuje na',
+      linkExtendedBy: 'Rozšířeno o',
+      verifyAtHead: 'Kde ověřit',
+      verifyAtEmpty: 'Zatím není uvedeno, kde změnu ověřit.',
+      verifyAtField: 'Kde ověřit (1 místo na řádek)',
+      verifyCopiedToast: 'Místo ověření zkopírováno',
       deleteNode: 'Smazat',
       deleteConfirm: 'Přesunout tento uzel do .devmap/.trash/?',
       deletedToast: 'Přesunuto do .devmap/.trash/',
@@ -942,6 +956,7 @@
           <div class="detail-meta">
             <span class="pill">${escapeHtml(item.type)}</span>
             ${item.effectiveBlocked ? '<span class="badge badge-danger">BLOCKED</span>' : ''}
+            ${item.status === 'review' && item.verify_at?.length ? `<span class="pill pill-info" title="${escapeHtml(t('verifyAtHead'))}">📍 ${item.verify_at.length}</span>` : ''}
           </div>
         `;
         card.onclick = (ev) => {
@@ -1209,7 +1224,8 @@
       status: node?.status || '',
       zone: node?.zone || 'auth',
       links: (node?.links || []).join(', '),
-      code_refs: (node?.code_refs || []).join(', ')
+      code_refs: (node?.code_refs || []).join(', '),
+      verify_at: (node?.verify_at || []).join('\n')
     };
     state.draftReviewNote = '';
     state.draftCustomSolution = node?.custom_solution || '';
@@ -1228,6 +1244,7 @@
     if ($(`${prefix}Zone`)) state.draftMeta.zone = $(`${prefix}Zone`).value;
     if ($(`${prefix}Links`)) state.draftMeta.links = $(`${prefix}Links`).value;
     if ($(`${prefix}Refs`)) state.draftMeta.code_refs = $(`${prefix}Refs`).value;
+    if ($(`${prefix}VerifyAt`)) state.draftMeta.verify_at = $(`${prefix}VerifyAt`).value;
     const bodyEl = $(`${prefix}Body`);
     if (bodyEl) state.draftBody = bodyEl.value;
     const activeContainer = useFs ? $('docModal') : $('detailBody');
@@ -1317,7 +1334,8 @@
       status: node.status || '',
       zone: node.zone || 'auth',
       links: (node.links || []).join(', '),
-      code_refs: (node.code_refs || []).join(', ')
+      code_refs: (node.code_refs || []).join(', '),
+      verify_at: (node.verify_at || []).join('\n')
     };
     const isCollision = node.type === 'collision';
     const isWork = node.type === 'feature' || node.type === 'fix';
@@ -1355,6 +1373,12 @@
     }
     if (isWork) {
       html += renderReviewBoxHtml(node);
+      if ((node.verify_at && node.verify_at.length > 0) || node.status === 'review' || node.status === 'functional_ok') {
+        html += renderVerifyAtBoxHtml(node);
+      }
+    }
+    if ((detail.linkedNodes && detail.linkedNodes.length > 0) || (detail.relatedCollisions && detail.relatedCollisions.length > 0)) {
+      html += renderLinkedNodesBoxHtml(detail);
     }
     if (resolvedRefs && resolvedRefs.length > 0) {
       html += renderCodeRefsBoxHtml(resolvedRefs);
@@ -1384,6 +1408,10 @@
         <input id="edLinks" class="input" value="${escapeHtml(meta.links)}" />
         <label style="font-size:11px;color:var(--muted)">Code refs (file#symbol)</label>
         <input id="edRefs" class="input" value="${escapeHtml(meta.code_refs)}" />
+        ${isWork ? `
+          <label style="font-size:11px;color:var(--muted)">${t('verifyAtField')}</label>
+          <textarea id="edVerifyAt" class="textarea" rows="2" placeholder="/settings -> Profile -> Save button">${escapeHtml(meta.verify_at || '')}</textarea>
+        ` : ''}
 
         <div class="doc-box-head">
           <div class="doc-toggle">
@@ -1431,8 +1459,9 @@
 
     if ($('mdPreview')) {
       wireMarkdownCheckboxes($('mdPreview'), node);
+      wireMarkdownNodeLinks($('mdPreview'));
       $('mdPreview').ondblclick = (ev) => {
-        if (ev.target.closest('input, a, label')) return;
+        if (ev.target.closest('input, a, label, button')) return;
         captureVisibleDrafts();
         state.docMode = 'edit';
         renderDetailPanel(state.selectedDetail);
@@ -1529,6 +1558,91 @@
     `;
   }
 
+  function formatVerifyEntryHtml(text) {
+    const raw = String(text || '');
+    const urlRe = /https?:\/\/[^\s<>")]+/g;
+    let out = '';
+    let lastIdx = 0;
+    let m;
+    while ((m = urlRe.exec(raw)) !== null) {
+      out += escapeHtml(raw.slice(lastIdx, m.index));
+      const safe = sanitizeLinkUrl(m[0]);
+      if (safe) {
+        out += `<a href="${escapeHtml(safe)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m[0])}</a>`;
+      } else {
+        out += escapeHtml(m[0]);
+      }
+      lastIdx = m.index + m[0].length;
+    }
+    out += escapeHtml(raw.slice(lastIdx));
+    return out;
+  }
+
+  function renderVerifyAtBoxHtml(node) {
+    const items = Array.isArray(node.verify_at) ? node.verify_at : [];
+    return `
+      <div class="card-box verify-box">
+        <div class="section-head" style="color:var(--primary)">
+          <span>📍 ${t('verifyAtHead')}</span>
+          <span class="pill pill-info">${items.length}</span>
+        </div>
+        ${items.length === 0
+          ? `<div class="list-item-sub" style="white-space:normal">${t('verifyAtEmpty')}</div>`
+          : `<div class="verify-list">${items.map((item) => `
+              <div class="verify-item">
+                <span class="verify-text">${formatVerifyEntryHtml(item)}</span>
+                <button type="button" class="btn btn-sm btn-ghost btn-copy-verify" data-verify="${escapeHtml(item)}" title="${t('verifyCopiedToast')}">📋</button>
+              </div>
+            `).join('')}</div>`
+        }
+      </div>
+    `;
+  }
+
+  function renderLinkedNodesBoxHtml(detail) {
+    const { node, linkedNodes = [], relatedCollisions = [] } = detail;
+    const outSet = new Set([...(node.links || []), ...(node.affects || [])]);
+    const itemsHtml = [];
+
+    for (const ln of linkedNodes) {
+      const isOut = outSet.has(ln.id);
+      const isIn = (ln.links || []).includes(node.id) || (ln.affects || []).includes(node.id);
+      const dir = isIn && !isOut ? '←' : isOut && isIn ? '↔' : '→';
+      const dirLabel = isIn && !isOut ? t('linkExtendedBy') : t('linkExtends');
+      itemsHtml.push(`
+        <button type="button" class="chip chip-node" data-node-id="${escapeHtml(ln.id)}" title="${escapeHtml(`${dirLabel}: ${ln.title} (${ln.id} · ${ln.status})`)}">
+          <span class="chip-node-dir">${dir}</span>
+          <span class="chip-node-dot" style="background:${statusColor(ln)}"></span>
+          <span class="chip-node-title">${escapeHtml(ln.title || ln.id)}</span>
+          <span class="pill">${escapeHtml(ln.status)}</span>
+        </button>
+      `);
+    }
+
+    for (const c of relatedCollisions) {
+      itemsHtml.push(`
+        <button type="button" class="chip chip-node" data-node-id="${escapeHtml(c.id)}" title="${escapeHtml(`${c.title} (${c.severity}/${c.status})`)}">
+          <span class="chip-node-dir">⚡</span>
+          <span class="chip-node-dot" style="background:${statusColor(c)}"></span>
+          <span class="chip-node-title">${escapeHtml(c.title || c.id)}</span>
+          <span class="pill">${escapeHtml(c.status)}</span>
+        </button>
+      `);
+    }
+
+    return `
+      <div class="card-box">
+        <div class="section-head">
+          <span>${t('linkedNodesHead')}</span>
+          <span class="pill">${itemsHtml.length}</span>
+        </div>
+        <div class="chips">
+          ${itemsHtml.join('')}
+        </div>
+      </div>
+    `;
+  }
+
   function renderCodeRefsBoxHtml(resolvedRefs) {
     return `
       <div class="card-box">
@@ -1543,6 +1657,12 @@
   function wireNodeActionHandlers(container, node) {
     container.querySelectorAll('.chip-code').forEach((chip) => {
       chip.onclick = () => openCodeSlice(chip.dataset.ref);
+    });
+    container.querySelectorAll('.chip-node').forEach((chip) => {
+      chip.onclick = () => selectNode(chip.dataset.nodeId);
+    });
+    container.querySelectorAll('.btn-copy-verify').forEach((btn) => {
+      btn.onclick = () => copyTextToClipboard(btn.dataset.verify, t('verifyCopiedToast'));
     });
 
     const noteEl = container.querySelector('#reviewNoteInput');
@@ -1690,7 +1810,8 @@
       status: node.status || '',
       zone: node.zone || 'auth',
       links: (node.links || []).join(', '),
-      code_refs: (node.code_refs || []).join(', ')
+      code_refs: (node.code_refs || []).join(', '),
+      verify_at: (node.verify_at || []).join('\n')
     };
     const isCollision = node.type === 'collision';
     const isWork = node.type === 'feature' || node.type === 'fix';
@@ -1765,10 +1886,16 @@
             <input id="fsLinks" class="input" value="${escapeHtml(meta.links)}" />
             <label style="font-size:11px;color:var(--muted)">Code refs</label>
             <input id="fsRefs" class="input" value="${escapeHtml(meta.code_refs)}" />
+            ${isWork ? `
+              <label style="font-size:11px;color:var(--muted)">${t('verifyAtField')}</label>
+              <textarea id="fsVerifyAt" class="textarea" rows="2" placeholder="/settings -> Profile -> Save button">${escapeHtml(meta.verify_at || '')}</textarea>
+            ` : ''}
             ${node.id !== 'concept' ? `<button type="button" id="fsDeleteBtn" class="btn btn-sm btn-danger">${t('deleteNode')}</button>` : ''}
           </form>
           ${isCollision ? renderCollisionBoxHtml(node) : ''}
           ${isWork ? renderReviewBoxHtml(node) : ''}
+          ${isWork && ((node.verify_at && node.verify_at.length > 0) || node.status === 'review' || node.status === 'functional_ok') ? renderVerifyAtBoxHtml(node) : ''}
+          ${(detail.linkedNodes && detail.linkedNodes.length > 0) || (detail.relatedCollisions && detail.relatedCollisions.length > 0) ? renderLinkedNodesBoxHtml(detail) : ''}
           ${resolvedRefs && resolvedRefs.length > 0 ? renderCodeRefsBoxHtml(resolvedRefs) : ''}
         </aside>
       </div>
@@ -1782,6 +1909,7 @@
       if ($('edZone')) $('edZone').value = $('fsZone').value;
       if ($('edLinks')) $('edLinks').value = $('fsLinks').value;
       if ($('edRefs')) $('edRefs').value = $('fsRefs').value;
+      if ($('edVerifyAt') && $('fsVerifyAt')) $('edVerifyAt').value = $('fsVerifyAt').value;
       if ($('fsTitleText')) $('fsTitleText').textContent = $('fsTitle').value;
     };
 
@@ -1795,6 +1923,9 @@
         code_refs: $('fsRefs').value.split(',').map((s) => s.trim()).filter(Boolean),
         body: state.draftBody
       };
+      if ($('fsVerifyAt')) {
+        bodyPayload.verify_at = $('fsVerifyAt').value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      }
       if ($('fsStatus').value !== node.status) {
         bodyPayload.status = $('fsStatus').value;
       }
@@ -1835,8 +1966,9 @@
 
     if ($('fsMdPreview')) {
       wireMarkdownCheckboxes($('fsMdPreview'), node);
+      wireMarkdownNodeLinks($('fsMdPreview'));
       $('fsMdPreview').ondblclick = (ev) => {
-        if (ev.target.closest('input, a, label')) return;
+        if (ev.target.closest('input, a, label, button')) return;
         captureVisibleDrafts();
         state.docMode = 'edit';
         renderFullscreenDoc();
@@ -1887,8 +2019,8 @@
     }
     if (node.type === 'fix') {
       return cs
-        ? `Oprav ${node.id} podle mapy (devmap context ${node.id}, devmap-fix). Při začátku nastav in_progress a po dokončení a testech povinně nastav review (devmap set-status ${node.id} review --implemented "soubor#symbol") + devmap sync && devmap check.`
-        : `Fix ${node.id} using DevMap (devmap context ${node.id}, devmap-fix). Set status to in_progress when starting, and after implementing & testing set review (devmap set-status ${node.id} review --implemented "file#symbol") + devmap sync && devmap check.`;
+        ? `Oprav ${node.id} podle mapy (devmap context ${node.id}, devmap-fix). Při začátku nastav in_progress a po dokončení a testech povinně nastav review (devmap set-status ${node.id} review --implemented "soubor#symbol" --verify "kde ve službě ověřit") + devmap sync && devmap check.`
+        : `Fix ${node.id} using DevMap (devmap context ${node.id}, devmap-fix). Set status to in_progress when starting, and after implementing & testing set review (devmap set-status ${node.id} review --implemented "file#symbol" --verify "where to verify") + devmap sync && devmap check.`;
     }
     if (node.status === 'functional_ok') {
       return cs
@@ -1897,8 +2029,8 @@
     }
     if (node.status === 'approved' || node.status === 'in_progress') {
       return cs
-        ? `Implementuj ${node.id} podle devmap (devmap context ${node.id}). Při začátku nastav in_progress a po dokončení a testech povinně přesuň do review (devmap set-status ${node.id} review --implemented "soubor#symbol") + devmap sync && devmap check.`
-        : `Implement ${node.id} using DevMap (devmap context ${node.id}). Set status to in_progress when starting, and after implementing & testing move to review (devmap set-status ${node.id} review --implemented "file#symbol") + devmap sync && devmap check.`;
+        ? `Implementuj ${node.id} podle devmap (devmap context ${node.id}). Při začátku nastav in_progress a po dokončení a testech povinně přesuň do review (devmap set-status ${node.id} review --implemented "soubor#symbol" --verify "kde ve službě ověřit") + devmap sync && devmap check.`
+        : `Implement ${node.id} using DevMap (devmap context ${node.id}). Set status to in_progress when starting, and after implementing & testing move to review (devmap set-status ${node.id} review --implemented "file#symbol" --verify "where to verify") + devmap sync && devmap check.`;
     }
     if (node.status === 'idea') {
       return buildFeatureDesignPrompt(node);
@@ -2054,6 +2186,9 @@
       code_refs: $('edRefs').value.split(',').map((s) => s.trim()).filter(Boolean),
       body: state.draftBody
     };
+    if ($('edVerifyAt')) {
+      payload.verify_at = $('edVerifyAt').value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    }
     if ($('edStatus').value !== baseStatus) {
       payload.status = $('edStatus').value;
     }
@@ -2113,16 +2248,41 @@
     return null;
   }
 
+  function getKnownNodeMap() {
+    const map = new Map();
+    for (const n of state.appState?.graph?.nodes || []) {
+      map.set(n.id, n);
+    }
+    return map;
+  }
+
   function formatInlineMarkdown(escapedText) {
+    const nodeMap = getKnownNodeMap();
     const codeTokens = [];
     let s = escapedText.replace(/`([^`\n]+)`/g, (_, code) => {
       const idx = codeTokens.length;
-      codeTokens.push(`<code>${code}</code>`);
+      const rawId = code.replace(/&amp;/g, '&').trim();
+      const target = rawId !== state.selectedId ? nodeMap.get(rawId) : null;
+      if (target) {
+        codeTokens.push(
+          `<button type="button" class="md-inline-node" data-node-id="${escapeHtml(target.id)}" title="${escapeHtml(`${target.title} (${target.status})`)}"><code>${code}</code></button>`
+        );
+      } else {
+        codeTokens.push(`<code>${code}</code>`);
+      }
       return `\u0000CODE${idx}\u0000`;
     });
 
     s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, rawHref) => {
-      const safe = sanitizeLinkUrl(rawHref.replace(/&amp;/g, '&'));
+      const unescapedHref = rawHref.replace(/&amp;/g, '&').trim();
+      if (unescapedHref.startsWith('devmap:') || unescapedHref.startsWith('#')) {
+        const refId = unescapedHref.replace(/^(?:devmap:|#)/, '');
+        const target = nodeMap.get(refId);
+        if (target) {
+          return `<a href="#" class="md-node-link" data-node-id="${escapeHtml(target.id)}" title="${escapeHtml(`${target.title} (${target.status})`)}">${label}</a>`;
+        }
+      }
+      const safe = sanitizeLinkUrl(unescapedHref);
       if (!safe) return label;
       return `<a href="${escapeHtml(safe)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
     });
@@ -2189,8 +2349,8 @@
           i++;
         }
         out.push(
-          `<table class="md-table"><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead>` +
-            `<tbody>${bodyRows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+          `<div class="md-table-wrap"><table class="md-table"><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead>` +
+            `<tbody>${bodyRows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
         );
         continue;
       }
@@ -2288,6 +2448,17 @@
       ta.remove();
     }
     showToast(t('copiedToast'));
+  }
+
+  function wireMarkdownNodeLinks(container) {
+    container.querySelectorAll('.md-node-link, .md-inline-node').forEach((el) => {
+      el.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const targetId = el.dataset.nodeId;
+        if (targetId) selectNode(targetId);
+      });
+    });
   }
 
   function wireMarkdownCheckboxes(container, node) {

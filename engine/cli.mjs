@@ -41,6 +41,17 @@ const BOOLEAN_FLAGS = new Set([
   'migrate'
 ]);
 
+const REPEATABLE_FLAGS = new Set(['verify']);
+
+function setParsedFlag(flags, key, value) {
+  if (REPEATABLE_FLAGS.has(key)) {
+    if (!Array.isArray(flags[key])) flags[key] = [];
+    if (value !== true) flags[key].push(value);
+  } else {
+    flags[key] = value;
+  }
+}
+
 function parseArgs(argv) {
   const positionals = [];
   const flags = {};
@@ -49,15 +60,15 @@ function parseArgs(argv) {
     if (arg.startsWith('--')) {
       const eqIdx = arg.indexOf('=');
       if (eqIdx !== -1) {
-        flags[arg.slice(2, eqIdx)] = arg.slice(eqIdx + 1);
+        setParsedFlag(flags, arg.slice(2, eqIdx), arg.slice(eqIdx + 1));
       } else {
         const key = arg.slice(2);
         const next = argv[i + 1];
         if (!BOOLEAN_FLAGS.has(key) && next !== undefined && !next.startsWith('--')) {
-          flags[key] = next;
+          setParsedFlag(flags, key, next);
           i++;
         } else {
-          flags[key] = true;
+          setParsedFlag(flags, key, true);
         }
       }
     } else {
@@ -73,6 +84,20 @@ function splitListFlag(val) {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+function splitVerifyFlag(val) {
+  if (!val || val === true) return [];
+  const rawList = Array.isArray(val) ? val : [val];
+  const out = [];
+  for (const entry of rawList) {
+    if (!entry || entry === true) continue;
+    for (const part of String(entry).split('||')) {
+      const trimmed = part.trim();
+      if (trimmed) out.push(trimmed);
+    }
+  }
+  return out;
 }
 
 function resolveRoot(flags) {
@@ -113,8 +138,8 @@ Commands:
   devmap history [query]
   devmap sync [--full]
   devmap check [--strict]
-  devmap add <concept|design|module|feature|fix|collision> <id> --title "..." --summary "..." [--zone public|auth|internal] [--links a,b] [--refs f#s] [--affects a,b] [--severity blocker|warning] [--collision-type technical|security|architecture|product] [--options-json '[...]']
-  devmap set-status <id> <status> [--note "..."] [--option A] [--custom "..."] [--refs f#s] [--implemented f#s]
+  devmap add <concept|design|module|feature|fix|collision> <id> --title "..." --summary "..." [--zone public|auth|internal] [--links a,b] [--refs f#s] [--verify "where"] [--affects a,b] [--severity blocker|warning] [--collision-type technical|security|architecture|product] [--options-json '[...]']
+  devmap set-status <id> <status> [--note "..."] [--option A] [--custom "..."] [--refs f#s] [--implemented f#s] [--verify "where"]
   devmap delete <id>
   devmap hook <install|remove|status>
   devmap open [--port 4747] [--no-browser]
@@ -341,6 +366,7 @@ async function main() {
       links: splitListFlag(flags.links),
       code_refs: splitListFlag(flags.refs),
       implemented_in: splitListFlag(flags.implemented),
+      verify_at: splitVerifyFlag(flags.verify),
       affects: splitListFlag(flags.affects),
       severity: flags.severity,
       collision_type: flags['collision-type'],
@@ -378,6 +404,7 @@ async function main() {
     if (flags.note !== undefined) patch.note = String(flags.note);
     if (flags.refs !== undefined) patch.code_refs = splitListFlag(flags.refs);
     if (flags.implemented !== undefined) patch.implemented_in = splitListFlag(flags.implemented);
+    if (flags.verify !== undefined) patch.verify_at = splitVerifyFlag(flags.verify);
     if (flags.i18n !== undefined) patch.i18n_checked = flags.i18n !== 'false';
 
     const updated = updateNodeFile(root, id, patch);

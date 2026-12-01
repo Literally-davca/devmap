@@ -16,6 +16,7 @@ i18n_checked: false # optional: true when multi-language strings verified
 links: [mod-core]
 code_refs: [src/file.ts#fnName]
 implemented_in: []
+verify_at: [] # optional: list of places/URLs/commands where user can verify changes in review
 done_note: "" # optional user note on done
 polish_note: "" # user design feedback when status=functional_ok
 rejected_reason: "" # reason when status=rejected

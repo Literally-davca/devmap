@@ -826,6 +826,16 @@ test('UI assets default to English and expose 6 views, touchpad mode, collapsibl
   assert.ok(html.includes('id="addStatusWrap"'));
   assert.ok(js.includes('function captureVisibleDrafts('));
   assert.ok(js.includes('state.draftMeta'));
+  assert.ok(js.includes('function renderLinkedNodesBoxHtml('));
+  assert.ok(js.includes('function renderVerifyAtBoxHtml('));
+  assert.ok(js.includes('chip-node'));
+  assert.ok(js.includes('md-inline-node'));
+  assert.ok(js.includes('md-table-wrap'));
+
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'engine', 'ui', 'styles.css'), 'utf8');
+  assert.ok(css.includes('overflow-wrap: anywhere'));
+  assert.ok(css.includes('min-width: 0'));
+  assert.ok(css.includes('.md-table-wrap'));
 
   const promptSlice = js.slice(js.indexOf('function buildFeatureDesignPrompt('), js.indexOf('async function copyTextToClipboard('));
   assert.ok(promptSlice.includes('devmap-feature'));
@@ -1318,7 +1328,7 @@ test('CLI boolean flags before command, --options-json, and MCP devmap_delete/se
     });
     child.kill();
 
-    assert.equal(responses[0].result.serverInfo.version, '0.4.3');
+    assert.equal(responses[0].result.serverInfo.version, '0.5.0');
     assert.ok(responses[1].result.content[0].text.includes('Created feature "feat-mcp"'));
     assert.ok(responses[2].result.content[0].text.includes('-> review'));
     assert.ok(responses[3].result.content[0].text.includes('Deleted "feat-mcp"'));
@@ -1370,6 +1380,100 @@ test('lifecycle enforcement: queryStatus LIFECYCLE reminder, STATUS_LAG check, r
     const appJs = fs.readFileSync(path.join(REPO_ROOT, 'engine', 'ui', 'app.js'), 'utf8');
     const promptFn = appJs.slice(appJs.indexOf('function buildAgentPrompt('), appJs.indexOf('async function copyTextToClipboard('));
     assert.ok(promptFn.includes('set-status ${node.id} review --implemented'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('multi-location verify_at works across CLI, MCP, graph, context, and MISSING_VERIFY_AT check', async () => {
+  const dir = makeTempDir('devmap-verify-');
+  try {
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'ui.ts'), `export function settingsPage() { return true; }\n`, 'utf8');
+    initProject(dir, { name: 'VerifyApp', exposure: 'private' }, path.join(REPO_ROOT, 'engine'));
+
+    createNodeFile(dir, {
+      type: 'feature',
+      id: 'feat-settings',
+      title: 'User Settings',
+      summary: 'Profile settings & billing',
+      status: 'review',
+      implemented_in: ['src/ui.ts#settingsPage']
+    });
+
+    // Missing verify_at emits info check (still ok=true for strict)
+    const chkMissing = runChecks(dir);
+    assert.equal(chkMissing.ok, true);
+    assert.ok(chkMissing.issues.some((i) => i.code === 'MISSING_VERIFY_AT' && i.nodeId === 'feat-settings'));
+
+    // Repeatable --verify preserves commas and splits ||
+    execFileSync(
+      'node',
+      [
+        CLI_PATH,
+        'set-status',
+        'feat-settings',
+        'review',
+        '--verify',
+        'http://localhost:3000/settings -> Profile, click Save',
+        '--verify',
+        '/account/billing -> Plan card || CLI: devmap status',
+        '--root',
+        dir
+      ],
+      { encoding: 'utf8' }
+    );
+
+    const ctx = queryContext(dir, 'feat-settings');
+    assert.deepEqual(ctx.data.node.verify_at, [
+      'http://localhost:3000/settings -> Profile, click Save',
+      '/account/billing -> Plan card',
+      'CLI: devmap status'
+    ]);
+    assert.ok(ctx.text.includes('VERIFY_AT:'));
+    assert.ok(ctx.text.includes('http://localhost:3000/settings -> Profile, click Save'));
+
+    const chkCleared = runChecks(dir);
+    assert.ok(!chkCleared.issues.some((i) => i.code === 'MISSING_VERIFY_AT'));
+
+    // MCP devmap_set_status supports verify_at
+    const child = spawn('node', [MCP_PATH], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const responses = [];
+    let outBuf = '';
+    child.stdout.on('data', (chunk) => {
+      outBuf += chunk.toString('utf8');
+      const lines = outBuf.split('\n');
+      outBuf = lines.pop() || '';
+      for (const l of lines) if (l.trim()) responses.push(JSON.parse(l));
+    });
+    child.stdin.write(JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'devmap_set_status',
+        arguments: {
+          root: dir,
+          id: 'feat-settings',
+          status: 'review',
+          verify_at: ['MCP route /a', 'MCP route /b']
+        }
+      }
+    }) + '\n');
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('MCP timeout')), 4000);
+      const check = setInterval(() => {
+        if (responses.length >= 1) {
+          clearTimeout(timer);
+          clearInterval(check);
+          resolve();
+        }
+      }, 30);
+    });
+    child.kill();
+
+    const ctxAfterMcp = queryContext(dir, 'feat-settings');
+    assert.deepEqual(ctxAfterMcp.data.node.verify_at, ['MCP route /a', 'MCP route /b']);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

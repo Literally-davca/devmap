@@ -109,7 +109,7 @@ export function queryStatus(projectRoot) {
 
   if (approved.length > 0 || inProgress.length > 0) {
     lines.push(
-      '\nLIFECYCLE: set-status <id> in_progress when starting -> set-status <id> review --implemented "<file#sym>" + sync && check before replying.'
+      '\nLIFECYCLE: set-status <id> in_progress when starting -> set-status <id> review --implemented "<file#sym>" --verify "<where to check>" + sync && check before replying.'
     );
   }
 
@@ -217,6 +217,10 @@ export function queryContext(projectRoot, id) {
   if (node.done_note) lines.push(`DONE_NOTE: ${node.done_note}`);
   if (node.polish_note) lines.push(`POLISH_NOTE: ${node.polish_note}`);
   if (node.rejected_reason) lines.push(`REJECTED_REASON: ${node.rejected_reason}`);
+  if (node.verify_at && node.verify_at.length > 0) {
+    lines.push('VERIFY_AT:');
+    for (const loc of node.verify_at) lines.push(`- ${loc}`);
+  }
   lines.push(`FILE: .devmap/${node.file}`);
 
   if (relatedCollisions.length > 0) {

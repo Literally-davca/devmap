@@ -419,6 +419,7 @@ const DEFAULT_FRONTMATTER_ORDER = [
   'affects',
   'code_refs',
   'implemented_in',
+  'verify_at',
   'options',
   'chosen_option',
   'custom_solution',

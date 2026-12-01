@@ -20,8 +20,8 @@ Know **what** to do and **where** to edit while burning minimal tokens.
 4. Run `devmap context <id>`. If `zone` is `public` or `devmap impact` alerts on a `public <-> internal` boundary, read `references/security-public.md`.
 5. Read only the reported `StartLine-EndLine` ranges.
 6. Implement + run project tests.
-7. **Mandatory before replying:** move the node to `review` with implemented symbol refs:
-   `devmap set-status <id> review --implemented "src/file.ts#fn"`
+7. **Mandatory before replying:** move the node to `review` with implemented symbol refs and where the user can verify it in the app/service (repeat `--verify` if there are multiple places):
+   `devmap set-status <id> review --implemented "src/file.ts#fn" --verify "Settings -> Profile -> Save button"`
    (Never leave finished work in `approved`/`in_progress`, and never set `done` without explicit user confirmation.)
 8. Finish with `devmap sync && devmap check`.
 
