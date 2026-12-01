@@ -28,7 +28,7 @@ Check every planned feature against the map and code graph:
 - `architecture` — violates `concept.md` (offline/online) or `design.md` tokens, duplicates shared module.
 - `product` — conflicts with another feature or a `rejected` node.
 
-For each collision, create `.devmap/collisions/<col-id>.md` (`severity: blocker` or `warning`) with 1–3 options (`A`, `B`, `C`), **recommended option first**, with concise `pros` and `cons`. Set affected feature status to `blocked` for `blocker` collisions.
+For each collision, create `.devmap/collisions/<col-id>.md` (`severity: blocker` or `warning`) with 1–3 options (`A`, `B`, `C`), **recommended option first**, with concise `pros` and `cons` (via `devmap add collision ... --options-json '[...]'`, MCP `devmap_add`, or direct frontmatter). Set affected feature status to `blocked` for `blocker` collisions; when the collision is later `resolved` or `dismissed` and no other open blockers remain, DevMap automatically returns affected `blocked` nodes to `planned`.
 
 ## 4. Handle User Decisions & Custom Proposals
 - **Blocker lock:** NEVER move a blocked node to `in_progress` until the user approves an option in the UI or chat.

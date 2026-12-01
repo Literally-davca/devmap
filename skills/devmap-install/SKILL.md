@@ -26,7 +26,7 @@ Never invoke `npm` from PowerShell if script execution policy blocks `.ps1`. Use
    `devmap update --check` (or `node "<devmap-home>/engine/cli.mjs" update --check --repo Literally-davca/devmap`).
 2. Report `currentVersion`, `latestVersion`, and release notes to the user.
 3. If an update is available and approved, run:
-   `devmap update` (fetches tags, checks out latest release, refreshes all 8 skills, `rules/AGENTS.md`, Antigravity plugin, and CLI shims).
+   `devmap update` (fetches tags, checks out latest release, refreshes all 8 skills across installed targets, `rules/AGENTS.md` in the Antigravity plugin, and CLI shims).
    - **Safety:** Never pass `--force` over a dirty working tree without explicit user approval.
 
 ## Mode C: Upgrade / Migrate Existing Project `.devmap/` Files (Lossless)

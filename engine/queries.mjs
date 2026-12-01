@@ -1,4 +1,4 @@
-import { loadProject, runChecks } from './graph.mjs';
+import { buildEffectiveState, loadProject, runChecks } from './graph.mjs';
 import { validateNodeId } from './markdown.mjs';
 
 function formatNodeLine(n, extra = '') {
@@ -13,22 +13,30 @@ function formatNodeLine(n, extra = '') {
 export function queryStatus(projectRoot) {
   const { project, nodes, codeGraph } = loadProject(projectRoot);
   const checks = runChecks(projectRoot);
+  const { blockingByTarget } = buildEffectiveState(nodes);
 
   const collisions = nodes.filter((n) => n.type === 'collision');
   const rechecks = collisions.filter((c) => c.status === 'custom_proposal');
   const openBlockers = collisions.filter((c) => c.status === 'open' && c.severity === 'blocker');
   const openWarnings = collisions.filter((c) => c.status === 'open' && c.severity === 'warning');
 
-  const work = nodes.filter((n) => n.type === 'feature' || n.type === 'fix');
+  const work = nodes
+    .filter((n) => n.type === 'feature' || n.type === 'fix')
+    .map((n) => ({
+      ...n,
+      effectiveBlocked: n.status === 'blocked' || (blockingByTarget.get(n.id) || []).length > 0
+    }));
+  const blocked = work.filter((n) => n.status === 'blocked');
   const inProgress = work.filter((n) => n.status === 'in_progress');
   const approved = work.filter((n) => n.status === 'approved');
   const review = work.filter((n) => n.status === 'review');
   const functionalOk = work.filter((n) => n.status === 'functional_ok');
-  const openFixes = nodes.filter(
+  const allOpenFixes = work.filter(
     (n) => n.type === 'fix' && n.status !== 'done' && n.status !== 'rejected'
   );
-  const planned = work.filter((n) => n.status === 'planned');
-  const ideas = work.filter((n) => n.status === 'idea');
+  const openFixes = allOpenFixes.filter((n) => n.status === 'idea' || n.status === 'planned');
+  const planned = work.filter((n) => n.type !== 'fix' && n.status === 'planned');
+  const ideas = work.filter((n) => n.type !== 'fix' && n.status === 'idea');
   const doneCount = work.filter((n) => n.status === 'done').length;
 
   const lines = [];
@@ -58,6 +66,10 @@ export function queryStatus(projectRoot) {
     for (const c of openWarnings) {
       lines.push(formatNodeLine(c, `affects=${c.affects.join(',') || '-'}`));
     }
+  }
+  if (blocked.length > 0) {
+    lines.push('\nBLOCKED:');
+    for (const n of blocked) lines.push(formatNodeLine(n));
   }
   if (inProgress.length > 0) {
     lines.push('\nIN_PROGRESS:');
@@ -102,11 +114,12 @@ export function queryStatus(projectRoot) {
       counts: {
         rechecks: rechecks.length,
         openBlockers: openBlockers.length,
+        blocked: blocked.length,
         inProgress: inProgress.length,
         approved: approved.length,
         functionalOk: functionalOk.length,
         review: review.length,
-        openFixes: openFixes.length,
+        openFixes: allOpenFixes.length,
         planned: planned.length,
         ideas: ideas.length,
         done: doneCount
@@ -118,20 +131,22 @@ export function queryStatus(projectRoot) {
 
 function resolveRefEntry(ref, codeGraph) {
   if (!codeGraph) return null;
-  if (codeGraph.symbols?.[ref]) {
-    return { kind: 'symbol', symbol: codeGraph.symbols[ref] };
+  const norm = String(ref || '').replace(/\\/g, '/');
+  if (codeGraph.symbols?.[norm]) {
+    return { kind: 'symbol', symbol: codeGraph.symbols[norm] };
   }
-  const hashIdx = ref.indexOf('#');
+  const hashIdx = norm.indexOf('#');
   if (hashIdx !== -1) {
-    const filePart = ref.slice(0, hashIdx);
-    const symName = ref.slice(hashIdx + 1);
+    const filePart = norm.slice(0, hashIdx);
+    const symName = norm.slice(hashIdx + 1);
+    const baseName = symName.replace(/@L\d+(?:-\d+)?$/, '');
     const match = Object.values(codeGraph.symbols || {}).find(
-      (s) => s.file === filePart && s.name === symName
+      (s) => s.file === filePart && (s.name === symName || s.name === baseName)
     );
     if (match) return { kind: 'symbol', symbol: match };
   }
-  if (codeGraph.files?.[ref]) {
-    return { kind: 'file', fileKey: ref, file: codeGraph.files[ref] };
+  if (codeGraph.files?.[norm]) {
+    return { kind: 'file', fileKey: norm, file: codeGraph.files[norm] };
   }
   return null;
 }
@@ -286,7 +301,7 @@ export function queryFind(projectRoot, query, options = {}) {
     lines.push('CODE_SYMBOLS:');
     for (const s of symHits) {
       lines.push(
-        `- ${s.file}:L${s.startLine}-L${s.endLine} [${s.kind}] ${s.id} (calledBy:${(s.calledBy || []).length} calls:${(s.calls || []).length})`
+        `- ${s.file}:${s.startLine}-${s.endLine} [${s.kind}] ${s.id} (calledBy:${(s.calledBy || []).length} calls:${(s.calls || []).length})`
       );
     }
   }
@@ -335,8 +350,9 @@ export function queryImpact(projectRoot, target) {
     }
 
     // 1-hop file importers
+    const seedFiles = new Set(touchedFiles);
     for (const [fk, fObj] of Object.entries(codeGraph.files || {})) {
-      if ((fObj.resolvedImports || []).some((imp) => touchedFiles.has(imp))) {
+      if ((fObj.resolvedImports || []).some((imp) => seedFiles.has(imp))) {
         touchedFiles.add(fk);
       }
     }
@@ -367,7 +383,7 @@ export function queryImpact(projectRoot, target) {
   if (symList.length === 0) lines.push('- (none)');
   for (const sid of symList) {
     const s = codeGraph?.symbols?.[sid];
-    if (s) lines.push(`- ${s.file}:L${s.startLine}-L${s.endLine} [${s.kind}] ${s.id}`);
+    if (s) lines.push(`- ${s.file}:${s.startLine}-${s.endLine} [${s.kind}] ${s.id}`);
     else lines.push(`- ${sid}`);
   }
 
@@ -497,14 +513,14 @@ export function queryBlueprint(projectRoot, options = {}) {
     b.topSymbols.push(sym);
 
     if (sym.kind === 'endpoint') {
-      endpoints.push({ id: sym.id, loc: `${sym.file}:L${sym.startLine}-${sym.endLine}`, name: sym.name });
+      endpoints.push({ id: sym.id, loc: `${sym.file}:${sym.startLine}-${sym.endLine}`, name: sym.name });
     } else if (sym.kind === 'table' || sym.kind === 'view' || sym.kind === 'policy') {
-      tables.push({ id: sym.id, kind: sym.kind, loc: `${sym.file}:L${sym.startLine}-${sym.endLine}`, name: sym.name });
+      tables.push({ id: sym.id, kind: sym.kind, loc: `${sym.file}:${sym.startLine}-${sym.endLine}`, name: sym.name });
     }
     if ((sym.calledBy || []).length > 0) {
       hubs.push({
         id: sym.id,
-        loc: `${sym.file}:L${sym.startLine}-${sym.endLine}`,
+        loc: `${sym.file}:${sym.startLine}-${sym.endLine}`,
         calledBy: sym.calledBy.length,
         calls: (sym.calls || []).length
       });

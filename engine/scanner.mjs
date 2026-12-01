@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { atomicWriteFile, parseSimpleYaml } from './markdown.mjs';
 
-const PARSER_VERSION = 1;
+const PARSER_VERSION = 2;
 const MAX_FILE_SIZE = 512 * 1024;
 
 const IGNORED_DIRS = new Set([
@@ -117,7 +117,7 @@ function getLangByExt(ext) {
   }
 }
 
-function collectFiles(rootDir, aliasPrefix = '') {
+export function collectFiles(rootDir, aliasPrefix = '') {
   const results = [];
   if (!fs.existsSync(rootDir)) return results;
 
@@ -170,11 +170,20 @@ function collectFiles(rootDir, aliasPrefix = '') {
  * Strips comments and string literals in JS/TS-like source while preserving
  * line numbers and character positions (replaced with spaces) for brace matching.
  */
+const REGEX_PRECEDING_KEYWORDS = new Set([
+  'return', 'case', 'throw', 'in', 'of', 'typeof', 'void', 'delete',
+  'await', 'yield', 'new', 'else', 'do'
+]);
+
 function maskJsCommentsAndStrings(code) {
   const chars = code.split('');
   const n = chars.length;
   let i = 0;
   let state = 'code'; // code | line_comment | block_comment | single | double | template
+  const templateExprDepths = [];
+  let lastSigChar = '';
+  let lastWord = '';
+  let curWord = '';
 
   while (i < n) {
     const ch = chars[i];
@@ -186,6 +195,7 @@ function maskJsCommentsAndStrings(code) {
         chars[i + 1] = ' ';
         i += 2;
         state = 'line_comment';
+        curWord = '';
         continue;
       }
       if (ch === '/' && next === '*') {
@@ -193,25 +203,99 @@ function maskJsCommentsAndStrings(code) {
         chars[i + 1] = ' ';
         i += 2;
         state = 'block_comment';
+        curWord = '';
         continue;
+      }
+      if (ch === '/') {
+        const canBeRegex =
+          lastSigChar === '' ||
+          '(=,:;[!&|?{}~+-*%^<>'.includes(lastSigChar) ||
+          REGEX_PRECEDING_KEYWORDS.has(lastWord);
+        if (canBeRegex) {
+          let j = i + 1;
+          let inClass = false;
+          let closedAt = -1;
+          while (j < n) {
+            const rc = chars[j];
+            if (rc === '\n' || rc === '\r') break;
+            if (rc === '\\') {
+              j += 2;
+              continue;
+            }
+            if (rc === '[') {
+              inClass = true;
+            } else if (rc === ']' && inClass) {
+              inClass = false;
+            } else if (rc === '/' && !inClass) {
+              closedAt = j;
+              break;
+            }
+            j++;
+          }
+          if (closedAt !== -1) {
+            for (let k = i; k <= closedAt; k++) {
+              if (chars[k] !== '\n' && chars[k] !== '\r') chars[k] = ' ';
+            }
+            i = closedAt + 1;
+            curWord = '';
+            lastWord = '';
+            lastSigChar = ')';
+            continue;
+          }
+        }
       }
       if (ch === "'") {
         chars[i] = ' ';
         i++;
         state = 'single';
+        curWord = '';
+        lastWord = '';
+        lastSigChar = "'";
         continue;
       }
       if (ch === '"') {
         chars[i] = ' ';
         i++;
         state = 'double';
+        curWord = '';
+        lastWord = '';
+        lastSigChar = '"';
         continue;
       }
       if (ch === '`') {
         chars[i] = ' ';
         i++;
         state = 'template';
+        curWord = '';
+        lastWord = '';
+        lastSigChar = '`';
         continue;
+      }
+      if (ch === '{' && templateExprDepths.length > 0) {
+        templateExprDepths[templateExprDepths.length - 1]++;
+      } else if (ch === '}' && templateExprDepths.length > 0) {
+        templateExprDepths[templateExprDepths.length - 1]--;
+        if (templateExprDepths[templateExprDepths.length - 1] === 0) {
+          templateExprDepths.pop();
+          chars[i] = ' ';
+          i++;
+          state = 'template';
+          curWord = '';
+          lastWord = '';
+          lastSigChar = '}';
+          continue;
+        }
+      }
+      if (/[A-Za-z0-9_$]/.test(ch)) {
+        curWord += ch;
+        lastWord = curWord;
+        lastSigChar = ch;
+      } else if (/\s/.test(ch)) {
+        curWord = '';
+      } else {
+        curWord = '';
+        lastWord = '';
+        lastSigChar = ch;
       }
       i++;
     } else if (state === 'line_comment') {
@@ -233,8 +317,16 @@ function maskJsCommentsAndStrings(code) {
       i++;
     } else if (state === 'single' || state === 'double') {
       const quote = state === 'single' ? "'" : '"';
+      if (ch === '\n') {
+        state = 'code';
+        curWord = '';
+        lastWord = '';
+        lastSigChar = ';';
+        i++;
+        continue;
+      }
       if (ch === '\\') {
-        if (ch !== '\n') chars[i] = ' ';
+        chars[i] = ' ';
         if (i + 1 < n && chars[i + 1] !== '\n') chars[i + 1] = ' ';
         i += 2;
         continue;
@@ -243,9 +335,12 @@ function maskJsCommentsAndStrings(code) {
         chars[i] = ' ';
         i++;
         state = 'code';
+        curWord = '';
+        lastWord = '';
+        lastSigChar = quote;
         continue;
       }
-      if (ch !== '\n') chars[i] = ' ';
+      chars[i] = ' ';
       i++;
     } else if (state === 'template') {
       if (ch === '\\') {
@@ -254,10 +349,24 @@ function maskJsCommentsAndStrings(code) {
         i += 2;
         continue;
       }
+      if (ch === '$' && next === '{') {
+        chars[i] = ' ';
+        chars[i + 1] = ' ';
+        templateExprDepths.push(1);
+        i += 2;
+        state = 'code';
+        curWord = '';
+        lastWord = '';
+        lastSigChar = '{';
+        continue;
+      }
       if (ch === '`') {
         chars[i] = ' ';
         i++;
         state = 'code';
+        curWord = '';
+        lastWord = '';
+        lastSigChar = '`';
         continue;
       }
       if (ch !== '\n') chars[i] = ' ';
@@ -638,6 +747,10 @@ function resolveImportPath(fromFileKey, importSpec, fileKeySet) {
     `${joined}/index.js`,
     `${joined}/index.mjs`
   ];
+  if (/\.(js|mjs|cjs)$/i.test(joined)) {
+    const noExt = joined.replace(/\.(js|mjs|cjs)$/i, '');
+    candidates.push(`${noExt}.ts`, `${noExt}.tsx`, `${noExt}.mts`, `${noExt}.cts`, `${noExt}.jsx`);
+  }
   for (const c of candidates) {
     if (fileKeySet.has(c)) return c;
   }
@@ -705,6 +818,8 @@ export function scanCodebase(projectRoot, options = {}) {
   const fileKeySet = new Set(fileKeys);
   const symbols = {};
   const nameToIds = new Map();
+  const fileSymbolsMap = new Map();
+  const sqlTableMap = new Map();
 
   for (const fk of fileKeys) {
     const f = files[fk];
@@ -714,9 +829,16 @@ export function scanCodebase(projectRoot, options = {}) {
       if (target) resolvedImports.push(target);
     }
     f.resolvedImports = [...new Set(resolvedImports)];
+    const fileSyms = [];
+    fileSymbolsMap.set(fk, fileSyms);
 
-    for (const sym of f.symbols || []) {
-      const id = `${fk}#${sym.name}`;
+    for (let sIdx = 0; sIdx < (f.symbols || []).length; sIdx++) {
+      const sym = f.symbols[sIdx];
+      let id = `${fk}#${sym.name}`;
+      if (symbols[id]) {
+        id = `${fk}#${sym.name}@L${sym.startLine}`;
+        if (symbols[id]) id = `${fk}#${sym.name}@L${sym.startLine}-${sIdx}`;
+      }
       const symEntry = {
         id,
         file: fk,
@@ -731,6 +853,10 @@ export function scanCodebase(projectRoot, options = {}) {
         calledBy: []
       };
       symbols[id] = symEntry;
+      fileSyms.push(symEntry);
+      if ((sym.kind === 'table' || sym.kind === 'view') && !sqlTableMap.has(sym.name)) {
+        sqlTableMap.set(sym.name, symEntry);
+      }
 
       if (!GENERIC_CALL_NAMES.has(sym.name) && sym.name.length > 2) {
         if (!nameToIds.has(sym.name)) nameToIds.set(sym.name, []);
@@ -745,7 +871,7 @@ export function scanCodebase(projectRoot, options = {}) {
 
   for (const fk of fileKeys) {
     const f = files[fk];
-    const fileSymbols = Object.values(symbols).filter((s) => s.file === fk);
+    const fileSymbols = fileSymbolsMap.get(fk) || [];
     if (fileSymbols.length === 0) continue;
 
     const entry = entryByKey.get(fk);
@@ -797,9 +923,7 @@ export function scanCodebase(projectRoot, options = {}) {
       edges.push({ from: fk, to: target, type: 'imports' });
     }
     for (const sqlTarget of files[fk].sqlRefs || []) {
-      const match = Object.values(symbols).find(
-        (s) => (s.kind === 'table' || s.kind === 'view') && s.name === sqlTarget
-      );
+      const match = sqlTableMap.get(sqlTarget);
       if (match) {
         edges.push({ from: fk, to: match.id, type: 'sql_ref' });
       }

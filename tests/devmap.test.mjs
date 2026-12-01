@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -300,7 +301,7 @@ test('CLI commands work end-to-end with compact output', () => {
     const findOut = execFileSync('node', [CLI_PATH, 'find', 'sumTotal', '--root', dir], {
       encoding: 'utf8'
     });
-    assert.ok(findOut.includes('src/calc.ts:L1-L3'));
+    assert.ok(findOut.includes('src/calc.ts:1-3'));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -785,28 +786,42 @@ test('UI assets default to English and expose 6 views, touchpad mode, collapsibl
   assert.ok(js.includes('function openCmdPalette('));
   assert.ok(js.includes("method: 'DELETE'"));
 
-  // Regression guard: Kanban excludes concept/design/module, separates idea and planned into own columns, avoids duplicate blocked cards
+  // Regression guard: unified bucketOf(), Kanban excludes concept/design/module, separates idea and planned into own columns
+  const bucketSlice = js.slice(js.indexOf('function bucketOf('), js.indexOf('function renderHeader()'));
+  assert.ok(bucketSlice.includes("return 'idea'"));
+  assert.ok(bucketSlice.includes("return 'planned'"));
+  assert.ok(bucketSlice.includes("return 'blocked'"));
+  assert.ok(bucketSlice.includes("node.status === 'dismissed'"));
+
   const kanbanSlice = js.slice(js.indexOf('function renderKanban()'), js.indexOf('function renderGraphify()'));
   assert.ok(kanbanSlice.includes("n.type === 'feature' || n.type === 'fix' || n.type === 'collision'"));
   assert.ok(!kanbanSlice.includes("n.status === 'active'"));
-  assert.ok(kanbanSlice.includes("!n.effectiveBlocked && n.status === 'idea'"));
-  assert.ok(kanbanSlice.includes("!n.effectiveBlocked && n.status === 'planned'"));
+  assert.ok(kanbanSlice.includes('bucketOf(n) === col.key'));
 
   const queriesSrc = fs.readFileSync(path.join(REPO_ROOT, 'engine', 'queries.mjs'), 'utf8');
   assert.ok(queriesSrc.includes('PLANNED ('));
   assert.ok(queriesSrc.includes('IDEAS ('));
+  assert.ok(queriesSrc.includes('BLOCKED:'));
 
-  // Regression guard: stage-aware action buttons (idea/planned vs active/review + blocked guard + devmap-feature idea prompt)
+  // Regression guard: stage-aware action buttons, open-blocker-only approve lock, separate formDirty/actionDirty, draftMeta, addStatusWrap, error toasts
   const reviewSlice = js.slice(js.indexOf('function renderReviewBoxHtml('), js.indexOf('function renderCodeRefsBoxHtml('));
   assert.ok(reviewSlice.includes('btn-design-idea-prompt'));
   assert.ok(reviewSlice.includes('data-next-status="planned"'));
   assert.ok(reviewSlice.includes('data-next-status="approved"'));
-  assert.ok(reviewSlice.includes('node.effectiveBlocked'));
+  assert.ok(reviewSlice.includes('blockingCollisions'));
   assert.ok(reviewSlice.includes('data-next-status="done"'));
+  assert.ok(reviewSlice.includes('state.draftReviewNote'));
 
   const handlersSlice = js.slice(js.indexOf('function wireNodeActionHandlers('), js.indexOf('function openFullscreenDoc('));
   assert.ok(handlersSlice.includes('.btn-design-idea-prompt'));
   assert.ok(handlersSlice.includes('buildFeatureDesignPrompt'));
+  assert.ok(handlersSlice.includes('state.formDirty && !guardDirty()'));
+  assert.ok(handlersSlice.includes('state.actionDirty'));
+  assert.ok(handlersSlice.includes('showToast(err.message)'));
+
+  assert.ok(html.includes('id="addStatusWrap"'));
+  assert.ok(js.includes('function captureVisibleDrafts('));
+  assert.ok(js.includes('state.draftMeta'));
 
   const promptSlice = js.slice(js.indexOf('function buildFeatureDesignPrompt('), js.indexOf('async function copyTextToClipboard('));
   assert.ok(promptSlice.includes('devmap-feature'));
@@ -958,4 +973,353 @@ test('devmap-feature skill is lean, universal, profile-gated, and registered in 
   const installSrc = fs.readFileSync(path.join(REPO_ROOT, 'install.mjs'), 'utf8');
   assert.ok(installSrc.includes("'devmap-feature'"));
   assert.ok(installSrc.includes('levels: small | feature | big'));
+});
+
+test('YAML round-trip preserves Windows backslashes, tabs, quotes, and commas inside inline arrays', () => {
+  const input = {
+    id: 'col-escape',
+    type: 'collision',
+    title: 'Cesta C:\\new\\tools\ta "uvozovky"',
+    summary: 'Poznámka s \\n a C:\\temp\\run.cmd',
+    status: 'open',
+    zone: 'internal',
+    options: [
+      {
+        id: 'A',
+        label: 'Kompaktní varianta',
+        summary: 'Zachová čárky i uvozovky',
+        pros: ['fast, cheap', 'C:\\bin\\tool.exe, stable'],
+        cons: ['none, really'],
+        recommended: true
+      }
+    ]
+  };
+  const serialized = stringifyFrontmatter(input, 'Body with C:\\path\n');
+  const parsed = parseFrontmatter(serialized);
+
+  assert.equal(parsed.data.title, input.title);
+  assert.equal(parsed.data.summary, input.summary);
+  assert.deepEqual(parsed.data.options[0].pros, ['fast, cheap', 'C:\\bin\\tool.exe, stable']);
+  assert.deepEqual(parsed.data.options[0].cons, ['none, really']);
+});
+
+test('scanner handles regex quotes, nested template literals, duplicate symbols, and TS .js ESM imports', () => {
+  const dir = makeTempDir('devmap-scan-');
+  try {
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'py'), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(dir, 'src', 'helper.ts'),
+      `export function cleanText(s: string) {\n  return s.trim();\n}\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'src', 'regex.ts'),
+      [
+        "import { cleanText } from './helper.js';",
+        'export function a(s: string) {',
+        "  const tpl = `head ${cleanText(`x\\`y`)} tail`;",
+        "  return s.replace(/'/g, 'x') + tpl;",
+        '}',
+        'export function b() {',
+        '  return 1;',
+        '}',
+        'export function c() {',
+        '  return b();',
+        '}'
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'py', 'multi.py'),
+      [
+        'class Alpha:',
+        '    def run(self):',
+        '        return 1',
+        '',
+        'class Beta:',
+        '    def run(self):',
+        '        return 2'
+      ].join('\n'),
+      'utf8'
+    );
+
+    fs.mkdirSync(path.join(dir, '.devmap'), { recursive: true });
+    const cg = scanCodebase(dir);
+
+    assert.ok(cg.symbols['src/regex.ts#a']);
+    assert.ok(cg.symbols['src/regex.ts#b'], 'function b after regex quote must not be hidden');
+    assert.ok(cg.symbols['src/regex.ts#c'], 'function c after regex quote must not be hidden');
+    assert.equal(cg.symbols['src/regex.ts#a'].endLine, 5);
+    assert.ok(cg.files['src/regex.ts'].resolvedImports.includes('src/helper.ts'));
+
+    const runSyms = Object.values(cg.symbols).filter((s) => s.file === 'py/multi.py' && s.name === 'run');
+    assert.equal(runSyms.length, 2, 'duplicate symbol names in same file must get distinct IDs');
+    assert.notEqual(runSyms[0].id, runSyms[1].id);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('blocked workflow appears in status, fixes are deduplicated, and resolving collision auto-unblocks feature', () => {
+  const dir = makeTempDir('devmap-blk-');
+  try {
+    initProject(dir, { name: 'BlkApp', exposure: 'private' }, path.join(REPO_ROOT, 'engine'));
+    createNodeFile(dir, {
+      type: 'feature',
+      id: 'feat-blocked',
+      title: 'Blocked Feat',
+      summary: 'Waiting on collision',
+      status: 'blocked'
+    });
+    createNodeFile(dir, {
+      type: 'feature',
+      id: 'feat-active-blk',
+      title: 'Active Blocked',
+      summary: 'In progress with blocker',
+      status: 'in_progress'
+    });
+    createNodeFile(dir, {
+      type: 'fix',
+      id: 'fix-active',
+      title: 'Active Fix',
+      summary: 'Already in IN_PROGRESS',
+      status: 'in_progress'
+    });
+    createNodeFile(dir, {
+      type: 'collision',
+      id: 'col-blk',
+      title: 'Blocker',
+      summary: 'Blocks both',
+      severity: 'blocker',
+      affects: ['feat-blocked', 'feat-active-blk'],
+      options: [{ id: 'A', label: 'Fix it', summary: 'Recommended', recommended: true }]
+    });
+
+    const st = queryStatus(dir);
+    assert.ok(st.text.includes('\nBLOCKED:\n'));
+    assert.ok(st.text.includes('- feat-blocked [internal]: Waiting on collision'));
+    assert.ok(st.text.includes('- feat-active-blk [internal,blocked]: In progress with blocker'));
+    assert.equal(st.text.match(/fix-active/g).length, 1, 'in_progress fix should appear once in status');
+
+    const decided = decideCollision(dir, 'col-blk', { chosen_option: 'A' });
+    const unblocked = decided.graph.nodes.find((n) => n.id === 'feat-blocked');
+    const stillActive = decided.graph.nodes.find((n) => n.id === 'feat-active-blk');
+    assert.equal(unblocked.status, 'planned');
+    assert.equal(stillActive.status, 'in_progress');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('migrateProject keeps custom option keys & commas, and repeated init keeps private git_policy', () => {
+  const dir = makeTempDir('devmap-mig-opt-');
+  try {
+    initProject(dir, { name: 'PrivApp', exposure: 'private', sourceVisibility: 'closed' }, path.join(REPO_ROOT, 'engine'));
+    createNodeFile(dir, {
+      type: 'collision',
+      id: 'col-custom',
+      title: 'Collision with custom key',
+      summary: 'Preserve custom fields',
+      options: [
+        { id: 'A', label: 'Opt A', summary: 'Summary', pros: ['fast, reliable'], cons: ['none'], recommended: true, effort: 'high' }
+      ]
+    });
+
+    // Manually inject extra custom YAML key on option to verify parse + migrate round-trip
+    const colPath = path.join(dir, '.devmap', 'collisions', 'col-custom.md');
+    const parsedBefore = parseFrontmatter(fs.readFileSync(colPath, 'utf8'));
+    assert.equal(parsedBefore.data.options[0].effort, 'high');
+
+    const mig = migrateProject(dir, {}, path.join(REPO_ROOT, 'engine'));
+    assert.ok(mig);
+    const parsedAfter = parseFrontmatter(fs.readFileSync(colPath, 'utf8'));
+    assert.equal(parsedAfter.data.options[0].effort, 'high');
+    assert.deepEqual(parsedAfter.data.options[0].pros, ['fast, reliable']);
+
+    // Repeated init without flags must NOT write .devmap/ into .gitignore for private/closed project
+    initProject(dir, {}, path.join(REPO_ROOT, 'engine'));
+    assert.equal(fs.existsSync(path.join(dir, '.gitignore')), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('git hooks work in monorepo subdirectory, git worktree, and before exit 0', () => {
+  const dir = makeTempDir('devmap-wt-');
+  const wtDir = path.join(dir, 'wt-branch');
+  const mainRepo = path.join(dir, 'main-repo');
+  try {
+    fs.mkdirSync(mainRepo, { recursive: true });
+    execFileSync('git', ['init'], { cwd: mainRepo, stdio: 'ignore' });
+    execFileSync('git', ['-C', mainRepo, 'config', 'user.email', 'test@example.com']);
+    execFileSync('git', ['-C', mainRepo, 'config', 'user.name', 'Tester']);
+    fs.mkdirSync(path.join(mainRepo, 'packages', 'app'), { recursive: true });
+    fs.writeFileSync(path.join(mainRepo, 'README.md'), '# Mono\n', 'utf8');
+    execFileSync('git', ['-C', mainRepo, 'add', '.']);
+    execFileSync('git', ['-C', mainRepo, 'commit', '-m', 'init'], { stdio: 'ignore' });
+
+    // Monorepo sub-package hook install + trailing exit 0 placement
+    const commonHooksDir = path.join(mainRepo, '.git', 'hooks');
+    fs.mkdirSync(commonHooksDir, { recursive: true });
+    fs.writeFileSync(path.join(commonHooksDir, 'post-commit'), '#!/usr/bin/env sh\necho "pre"\nexit 0\n', 'utf8');
+
+    const pkgRoot = path.join(mainRepo, 'packages', 'app');
+    installGitHooks(pkgRoot, path.join(REPO_ROOT, 'engine'));
+    const pcBody = fs.readFileSync(path.join(commonHooksDir, 'post-commit'), 'utf8');
+    assert.ok(pcBody.indexOf('>>> devmap-sync >>>') < pcBody.lastIndexOf('exit 0'));
+    assert.equal(getGitHookStatus(pkgRoot).postCommit, true);
+
+    // Git worktree installs into shared common hooks dir
+    execFileSync('git', ['-C', mainRepo, 'worktree', 'add', wtDir, '-b', 'wt'], { stdio: 'ignore' });
+    removeGitHooks(pkgRoot);
+    const wtInstall = installGitHooks(wtDir, path.join(REPO_ROOT, 'engine'));
+    assert.ok(!wtInstall.hooksDir.includes('/worktrees/'));
+    assert.equal(getGitHookStatus(wtDir).postCommit, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('HTTP server decodes split multi-byte UTF-8 JSON body chunks intact', async () => {
+  const dir = makeTempDir('devmap-utf8-');
+  let srv;
+  try {
+    initProject(dir, { name: 'Utf8App', exposure: 'private' }, path.join(REPO_ROOT, 'engine'));
+    createNodeFile(dir, { type: 'feature', id: 'feat-cz', title: 'CZ', summary: 'init' });
+    srv = await startServer(dir, { port: 0 });
+    const port = Number(new URL(srv.url).port);
+
+    const payloadBuf = Buffer.from(JSON.stringify({ summary: 'Příliš žluťoučký kůň' }), 'utf8');
+    const splitAt = payloadBuf.indexOf(Buffer.from('žluťoučký', 'utf8')) + 1; // split inside 2-byte 'ž'
+    const part1 = payloadBuf.slice(0, splitAt);
+    const part2 = payloadBuf.slice(splitAt);
+    const header = Buffer.from(
+      `PUT /api/node/feat-cz HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nContent-Type: application/json\r\nContent-Length: ${payloadBuf.length}\r\nConnection: close\r\n\r\n`,
+      'utf8'
+    );
+
+    const rawResp = await new Promise((resolve, reject) => {
+      let data = '';
+      const sock = net.createConnection({ host: '127.0.0.1', port }, () => {
+        sock.write(Buffer.concat([header, part1]));
+        setTimeout(() => sock.write(part2), 20);
+      });
+      sock.on('data', (chunk) => {
+        data += chunk.toString('utf8');
+      });
+      sock.on('end', () => resolve(data));
+      sock.on('error', reject);
+    });
+
+    assert.ok(rawResp.includes('200 OK'));
+    const saved = parseFrontmatter(fs.readFileSync(path.join(dir, '.devmap', 'features', 'feat-cz.md'), 'utf8'));
+    assert.equal(saved.data.summary, 'Příliš žluťoučký kůň');
+  } finally {
+    if (srv) await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('runChecks detects BROKEN_NODE_LINK and new-file STALE_CODE_GRAPH, and queryImpact is order-independent', () => {
+  const dir = makeTempDir('devmap-chk-');
+  try {
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'a.ts'), `import { b } from './b';\nexport function a() { return b(); }\n`, 'utf8');
+    fs.writeFileSync(path.join(dir, 'src', 'b.ts'), `import { c } from './c';\nexport function b() { return c(); }\n`, 'utf8');
+    fs.writeFileSync(path.join(dir, 'src', 'c.ts'), `export function c() { return 1; }\n`, 'utf8');
+
+    initProject(dir, { name: 'ChkApp', exposure: 'private' }, path.join(REPO_ROOT, 'engine'));
+    createNodeFile(dir, { type: 'feature', id: 'feat-b', title: 'B', summary: 'B' });
+    createNodeFile(dir, { type: 'feature', id: 'feat-c', title: 'C', summary: 'C', links: ['feat-b'] });
+    deleteNodeFile(dir, 'feat-b');
+
+    // Add an untracked code file without syncing
+    fs.writeFileSync(path.join(dir, 'src', 'newfile.ts'), `export const x = 1;\n`, 'utf8');
+
+    const chk = runChecks(dir);
+    const codes = chk.issues.map((i) => i.code);
+    assert.ok(codes.includes('BROKEN_NODE_LINK'));
+    assert.ok(codes.includes('STALE_CODE_GRAPH'));
+
+    // Impact on src/c.ts should only pull 1-hop importer src/b.ts, not 2-hop src/a.ts
+    const imp = queryImpact(dir, 'src/c.ts');
+    assert.ok(imp.data.touchedFiles.includes('src/b.ts'));
+    assert.ok(!imp.data.touchedFiles.includes('src/a.ts'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('CLI boolean flags before command, --options-json, and MCP devmap_delete/set_status/options work', async () => {
+  const dir = makeTempDir('devmap-cli-mcp-');
+  try {
+    initProject(dir, { name: 'CliMcpApp', exposure: 'private' }, path.join(REPO_ROOT, 'engine'));
+
+    const statusJsonOut = execFileSync('node', [CLI_PATH, '--json', 'status', '--root', dir], { encoding: 'utf8' });
+    const parsedStatus = JSON.parse(statusJsonOut);
+    assert.equal(parsedStatus.project.name, 'CliMcpApp');
+
+    const optsJson = JSON.stringify([{ id: 'A', label: 'Use cache', summary: 'Fast, clean', pros: ['low latency, simple'], recommended: true }]);
+    execFileSync(
+      'node',
+      [CLI_PATH, 'add', 'collision', 'col-cli', '--title', 'CLI Col', '--summary', 'Via CLI', '--options-json', optsJson, '--root', dir],
+      { encoding: 'utf8' }
+    );
+    const colFm = parseFrontmatter(fs.readFileSync(path.join(dir, '.devmap', 'collisions', 'col-cli.md'), 'utf8'));
+    assert.equal(colFm.data.options[0].label, 'Use cache');
+    assert.deepEqual(colFm.data.options[0].pros, ['low latency, simple']);
+
+    // Test MCP devmap_add (with options), devmap_set_status (code_refs + i18n_checked), and devmap_delete
+    const child = spawn('node', [MCP_PATH], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const responses = [];
+    let outBuf = '';
+    child.stdout.on('data', (chunk) => {
+      outBuf += chunk.toString('utf8');
+      const lines = outBuf.split('\n');
+      outBuf = lines.pop() || '';
+      for (const l of lines) if (l.trim()) responses.push(JSON.parse(l));
+    });
+
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) + '\n');
+    child.stdin.write(JSON.stringify({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: { name: 'devmap_add', arguments: { root: dir, type: 'feature', id: 'feat-mcp', title: 'MCP Feat', summary: 'Added via MCP' } }
+    }) + '\n');
+    child.stdin.write(JSON.stringify({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: { name: 'devmap_set_status', arguments: { root: dir, id: 'feat-mcp', status: 'review', code_refs: ['a.ts#fn'], i18n_checked: true } }
+    }) + '\n');
+    child.stdin.write(JSON.stringify({
+      jsonrpc: '2.0',
+      id: 4,
+      method: 'tools/call',
+      params: { name: 'devmap_delete', arguments: { root: dir, id: 'feat-mcp' } }
+    }) + '\n');
+
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('MCP timeout')), 4000);
+      const check = setInterval(() => {
+        if (responses.length >= 4) {
+          clearTimeout(timer);
+          clearInterval(check);
+          resolve();
+        }
+      }, 30);
+    });
+    child.kill();
+
+    assert.equal(responses[0].result.serverInfo.version, '0.4.1');
+    assert.ok(responses[1].result.content[0].text.includes('Created feature "feat-mcp"'));
+    assert.ok(responses[2].result.content[0].text.includes('-> review'));
+    assert.ok(responses[3].result.content[0].text.includes('Deleted "feat-mcp"'));
+    assert.equal(fs.existsSync(path.join(dir, '.devmap', 'features', 'feat-mcp.md')), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

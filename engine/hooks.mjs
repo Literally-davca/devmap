@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +29,22 @@ export function resolveGitDir(projectRoot) {
   return null;
 }
 
+export function resolveHooksDir(projectRoot) {
+  try {
+    const out = execFileSync('git', ['-C', projectRoot, 'rev-parse', '--git-path', 'hooks'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    }).trim();
+    if (out) {
+      return path.isAbsolute(out) ? out : path.resolve(projectRoot, out);
+    }
+  } catch {
+    // fallback if git CLI is not available or not a repo
+  }
+  const gitDir = resolveGitDir(projectRoot);
+  return gitDir ? path.join(gitDir, 'hooks') : null;
+}
+
 function buildHookBlock(projectRoot, engineDir) {
   const resolvedEngine = engineDir || __dirname;
   const cliPosix = toPosix(path.join(resolvedEngine, 'cli.mjs'));
@@ -53,11 +70,10 @@ function stripFencedBlock(raw) {
 }
 
 export function installGitHooks(projectRoot, engineDir = __dirname) {
-  const gitDir = resolveGitDir(projectRoot);
-  if (!gitDir) {
-    throw new Error(`No .git directory found in ${projectRoot}. Initialize git first.`);
+  const hooksDir = resolveHooksDir(projectRoot);
+  if (!hooksDir) {
+    throw new Error(`No git repository found in ${projectRoot}. Initialize git first.`);
   }
-  const hooksDir = path.join(gitDir, 'hooks');
   fs.mkdirSync(hooksDir, { recursive: true });
   const block = buildHookBlock(projectRoot, engineDir);
   const updated = [];
@@ -69,7 +85,15 @@ export function installGitHooks(projectRoot, engineDir = __dirname) {
     const base = stripped.text.trim()
       ? stripped.text.trimEnd()
       : '#!/usr/bin/env sh';
-    const nextContent = `${base}\n\n${block}\n`;
+    const baseLines = base.split('\n');
+    let nextContent;
+    if (/^\s*exit\s+0\s*$/.test(baseLines[baseLines.length - 1])) {
+      const exitLine = baseLines.pop();
+      const head = baseLines.join('\n').trimEnd();
+      nextContent = head ? `${head}\n\n${block}\n\n${exitLine}\n` : `${block}\n\n${exitLine}\n`;
+    } else {
+      nextContent = `${base}\n\n${block}\n`;
+    }
     fs.writeFileSync(hookPath, nextContent, 'utf8');
     try {
       fs.chmodSync(hookPath, 0o755);
@@ -86,11 +110,10 @@ export function installGitHooks(projectRoot, engineDir = __dirname) {
 }
 
 export function removeGitHooks(projectRoot) {
-  const gitDir = resolveGitDir(projectRoot);
-  if (!gitDir) {
+  const hooksDir = resolveHooksDir(projectRoot);
+  if (!hooksDir) {
     return { hooksDir: null, removed: [] };
   }
-  const hooksDir = path.join(gitDir, 'hooks');
   const removed = [];
 
   for (const hookName of HOOK_NAMES) {
@@ -120,11 +143,10 @@ export function removeGitHooks(projectRoot) {
 }
 
 export function getGitHookStatus(projectRoot) {
-  const gitDir = resolveGitDir(projectRoot);
-  if (!gitDir) {
+  const hooksDir = resolveHooksDir(projectRoot);
+  if (!hooksDir) {
     return { hasGit: false, hooksDir: null, postCommit: false, postMerge: false };
   }
-  const hooksDir = path.join(gitDir, 'hooks');
   const hasBlock = (hookName) => {
     const p = path.join(hooksDir, hookName);
     if (!fs.existsSync(p)) return false;

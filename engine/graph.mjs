@@ -10,7 +10,7 @@ import {
   stringifySimpleYaml,
   validateNodeId
 } from './markdown.mjs';
-import { scanCodebase } from './scanner.mjs';
+import { collectFiles, scanCodebase } from './scanner.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const SCHEMA_VERSION = 2;
@@ -58,6 +58,7 @@ function normalizeOptions(raw) {
   return raw
     .filter((o) => o && typeof o === 'object')
     .map((o, idx) => ({
+      ...o,
       id: String(o.id || String.fromCharCode(65 + idx)),
       label: String(o.label || `Option ${idx + 1}`),
       summary: String(o.summary || ''),
@@ -212,7 +213,7 @@ export function loadProject(projectRoot) {
   return { project, nodes, codeGraph };
 }
 
-function buildEffectiveState(nodes) {
+export function buildEffectiveState(nodes) {
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   const blockingByTarget = new Map();
 
@@ -298,7 +299,7 @@ export function syncGraph(projectRoot, options = {}) {
     for (const target of n.affects) {
       if (nodeIds.has(target)) {
         addEdge(n.id, target, n.type === 'collision' ? 'collision_affects' : 'affects');
-      } else {
+      } else if (/[/.#]/.test(target)) {
         addEdge(n.id, target, 'code_ref');
       }
     }
@@ -351,16 +352,20 @@ export function syncGraph(projectRoot, options = {}) {
 
 function checkCodeRefExists(ref, codeGraph) {
   if (!codeGraph) return true; // skip if code-graph hasn't been scanned yet
-  const hashIdx = ref.indexOf('#');
+  const norm = String(ref || '').replace(/\\/g, '/');
+  const hashIdx = norm.indexOf('#');
   if (hashIdx === -1) {
-    return Boolean(codeGraph.files?.[ref] || codeGraph.symbols?.[ref]);
+    return Boolean(codeGraph.files?.[norm] || codeGraph.symbols?.[norm]);
   }
-  const filePart = ref.slice(0, hashIdx);
-  if (codeGraph.symbols?.[ref]) return true;
-  // Also allow file#symbol matching file + symbol name
+  const filePart = norm.slice(0, hashIdx);
+  if (codeGraph.symbols?.[norm]) return true;
+  // Also allow file#symbol (or file#symbol@L10) matching file + symbol name
   if (codeGraph.files?.[filePart]) {
-    const symName = ref.slice(hashIdx + 1);
-    return (codeGraph.files[filePart].symbols || []).some((s) => s.name === symName);
+    const symName = norm.slice(hashIdx + 1);
+    const baseName = symName.replace(/@L\d+(?:-\d+)?$/, '');
+    return (codeGraph.files[filePart].symbols || []).some(
+      (s) => s.name === symName || s.name === baseName
+    );
   }
   return false;
 }
@@ -459,7 +464,40 @@ export function runChecks(projectRoot) {
     }
   }
 
-  // 4. Broken code_refs / implemented_in
+  // 4. Broken node links & code_refs / implemented_in
+  for (const n of nodes) {
+    for (const targetId of n.links) {
+      if (!nodeMap.has(targetId)) {
+        issues.push({
+          level: 'warning',
+          code: 'BROKEN_NODE_LINK',
+          nodeId: n.id,
+          message: `Node "${n.id}" links to missing node "${targetId}".`
+        });
+      }
+    }
+    for (const target of n.affects) {
+      if (nodeMap.has(target)) continue;
+      if (/[/.#]/.test(target)) {
+        if (codeGraph && !checkCodeRefExists(target, codeGraph)) {
+          issues.push({
+            level: 'warning',
+            code: 'BROKEN_CODE_REF',
+            nodeId: n.id,
+            message: `Node "${n.id}" references missing code symbol/file "${target}". Run sync or update refs.`
+          });
+        }
+      } else {
+        issues.push({
+          level: 'warning',
+          code: 'BROKEN_NODE_LINK',
+          nodeId: n.id,
+          message: `Node "${n.id}" affects missing node "${target}".`
+        });
+      }
+    }
+  }
+
   if (codeGraph) {
     for (const n of nodes) {
       for (const ref of [...n.code_refs, ...n.implemented_in]) {
@@ -474,20 +512,28 @@ export function runChecks(projectRoot) {
       }
     }
 
-    // 5. Stale code-graph check
+    // 5. Stale code-graph check (new, modified, or deleted local files)
     const scannedMs = Date.parse(codeGraph.scannedAt || 0);
     if (Number.isFinite(scannedMs) && scannedMs > 0) {
       let staleCount = 0;
-      for (const fk of Object.keys(codeGraph.files || {})) {
-        if (fk.startsWith('@')) continue;
-        const abs = path.join(projectRoot, fk);
-        try {
-          const st = fs.statSync(abs);
-          if (st.mtimeMs > scannedMs + 1000) staleCount++;
-        } catch {
+      const currentFiles = collectFiles(projectRoot, '');
+      const currentKeySet = new Set();
+      for (const entry of currentFiles) {
+        currentKeySet.add(entry.key);
+        const cached = codeGraph.files?.[entry.key];
+        if (!cached || entry.mtimeMs > scannedMs + 1000) {
           staleCount++;
+          if (staleCount >= 5) break;
         }
-        if (staleCount >= 5) break;
+      }
+      if (staleCount < 5) {
+        for (const fk of Object.keys(codeGraph.files || {})) {
+          if (fk.startsWith('@')) continue;
+          if (!currentKeySet.has(fk)) {
+            staleCount++;
+            if (staleCount >= 5) break;
+          }
+        }
       }
       if (staleCount > 0) {
         issues.push({
@@ -736,6 +782,29 @@ export function updateNodeFile(projectRoot, id, patch) {
   };
 }
 
+function autoUnblockClearedTargets(projectRoot, collisionNode) {
+  const afterLoad = loadProject(projectRoot);
+  const { blockingByTarget } = buildEffectiveState(afterLoad.nodes);
+  const candidates = new Set([
+    ...collisionNode.affects,
+    ...collisionNode.links,
+    ...afterLoad.nodes.filter((n) => n.links.includes(collisionNode.id)).map((n) => n.id)
+  ]);
+
+  let finalGraph = null;
+  for (const tid of candidates) {
+    const target = afterLoad.nodes.find((n) => n.id === tid);
+    if (!target) continue;
+    if ((target.type === 'feature' || target.type === 'fix') && target.status === 'blocked') {
+      if ((blockingByTarget.get(tid) || []).length === 0) {
+        const u = updateNodeFile(projectRoot, tid, { status: 'planned' });
+        finalGraph = u.graph;
+      }
+    }
+  }
+  return finalGraph;
+}
+
 export function decideCollision(projectRoot, id, decision) {
   validateNodeId(id);
   const loaded = loadProject(projectRoot);
@@ -747,10 +816,13 @@ export function decideCollision(projectRoot, id, decision) {
   }
 
   if (decision.dismiss) {
-    return updateNodeFile(projectRoot, id, {
+    const res = updateNodeFile(projectRoot, id, {
       status: 'dismissed',
       done_note: decision.note || undefined
     });
+    const unblockedGraph = autoUnblockClearedTargets(projectRoot, existing);
+    const graph = unblockedGraph || res.graph;
+    return { node: graph.nodes.find((n) => n.id === id) || res.node, graph };
   }
 
   if (decision.custom_solution && String(decision.custom_solution).trim() !== '') {
@@ -767,11 +839,14 @@ export function decideCollision(projectRoot, id, decision) {
       (o) => o.id.toLowerCase() === optKey.toLowerCase() || o.label.toLowerCase() === optKey.toLowerCase()
     );
     const finalOption = matched ? matched.id : optKey;
-    return updateNodeFile(projectRoot, id, {
+    const res = updateNodeFile(projectRoot, id, {
       status: 'resolved',
       chosen_option: finalOption,
       custom_solution: null
     });
+    const unblockedGraph = autoUnblockClearedTargets(projectRoot, existing);
+    const graph = unblockedGraph || res.graph;
+    return { node: graph.nodes.find((n) => n.id === id) || res.node, graph };
   }
 
   const err = new Error('Must provide chosen_option, custom_solution, or dismiss: true.');
@@ -906,6 +981,10 @@ export function initProject(projectRoot, options = {}, engineDir = '') {
         ? 'ignore'
         : 'commit';
 
+  let effectiveExposure = exposure;
+  let effectiveDevmapLang = devmapLang;
+  let effectiveGitPolicy = gitPolicy;
+
   const projectYamlPath = path.join(devmapDir, 'project.yaml');
   if (!fs.existsSync(projectYamlPath) || options.force) {
     const yamlContent = stringifySimpleYaml({
@@ -920,11 +999,26 @@ export function initProject(projectRoot, options = {}, engineDir = '') {
       external_repos: []
     });
     atomicWriteFile(projectYamlPath, yamlContent);
+  } else {
+    const existingMeta = parseSimpleYaml(fs.readFileSync(projectYamlPath, 'utf8'));
+    const exRaw = existingMeta.exposure || existingMeta.profile;
+    effectiveExposure = ['public', 'private', 'hybrid'].includes(exRaw) ? exRaw : 'hybrid';
+    const exSource = ['open-source', 'source-available', 'closed'].includes(existingMeta.source_visibility)
+      ? existingMeta.source_visibility
+      : !existingMeta.exposure && existingMeta.profile === 'public'
+        ? 'open-source'
+        : 'closed';
+    effectiveDevmapLang = existingMeta.devmap_lang ? String(existingMeta.devmap_lang) : devmapLang;
+    effectiveGitPolicy = existingMeta.git_policy
+      ? String(existingMeta.git_policy)
+      : exSource === 'open-source' || exSource === 'source-available' || effectiveExposure !== 'private'
+        ? 'ignore'
+        : 'commit';
   }
 
   const conceptPath = path.join(devmapDir, 'concept.md');
   if (!fs.existsSync(conceptPath)) {
-    const isCs = devmapLang.toLowerCase().startsWith('cs');
+    const isCs = effectiveDevmapLang.toLowerCase().startsWith('cs');
     const fm = {
       id: 'concept',
       type: 'concept',
@@ -933,7 +1027,7 @@ export function initProject(projectRoot, options = {}, engineDir = '') {
         ? 'Hlavní smyčka, rozsah MVP, režim architektury a limity externích API.'
         : 'Core loop, MVP scope, architecture mode, and external API constraints.',
       status: 'active',
-      zone: defaultZoneForProfile(exposure),
+      zone: defaultZoneForProfile(effectiveExposure),
       links: [],
       code_refs: [],
       updated_at: new Date().toISOString()
@@ -946,7 +1040,7 @@ export function initProject(projectRoot, options = {}, engineDir = '') {
 
   writeLaunchers(devmapDir, engineDir);
 
-  if (gitPolicy === 'ignore') {
+  if (effectiveGitPolicy === 'ignore') {
     const gitignorePath = path.join(projectRoot, '.gitignore');
     let existingGi = '';
     if (fs.existsSync(gitignorePath)) {

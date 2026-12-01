@@ -37,10 +37,11 @@ function sendJson(res, status, data) {
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
-    let raw = '';
+    const chunks = [];
     let bytes = 0;
     req.on('data', (chunk) => {
-      bytes += chunk.length;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      bytes += buf.length;
       if (bytes > 1024 * 1024) {
         const err = new Error('Payload too large');
         err.statusCode = 413;
@@ -48,9 +49,10 @@ function readJsonBody(req) {
         req.destroy();
         return;
       }
-      raw += chunk.toString('utf8');
+      chunks.push(buf);
     });
     req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
       if (!raw.trim()) {
         resolve({});
         return;
@@ -73,7 +75,7 @@ function sendCodeSlice(projectRoot, ref, res) {
     err.statusCode = 400;
     throw err;
   }
-  const cleanRef = String(ref).trim();
+  const cleanRef = String(ref).trim().replace(/\\/g, '/');
   const { project, codeGraph } = loadProject(projectRoot);
 
   let filePart = cleanRef.split('#')[0];
@@ -86,7 +88,11 @@ function sendCodeSlice(projectRoot, ref, res) {
   let sym = directSym;
   if (!sym && cleanRef.includes('#')) {
     const symName = cleanRef.slice(cleanRef.indexOf('#') + 1);
-    sym = (codeGraph?.files?.[filePart]?.symbols || []).find((s) => s.name === symName) || null;
+    const baseName = symName.replace(/@L\d+(?:-\d+)?$/, '');
+    sym =
+      (codeGraph?.files?.[filePart]?.symbols || []).find(
+        (s) => s.name === symName || s.name === baseName
+      ) || null;
   }
   if (sym) {
     filePart = sym.file || filePart;

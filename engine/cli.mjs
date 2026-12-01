@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -27,6 +28,19 @@ import { getInstalledInfo, installOrUpdate } from './updater.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+const BOOLEAN_FLAGS = new Set([
+  'json',
+  'full',
+  'strict',
+  'force',
+  'check',
+  'mcp',
+  'guard',
+  'dry-run',
+  'no-browser',
+  'migrate'
+]);
+
 function parseArgs(argv) {
   const positionals = [];
   const flags = {};
@@ -39,7 +53,7 @@ function parseArgs(argv) {
       } else {
         const key = arg.slice(2);
         const next = argv[i + 1];
-        if (next !== undefined && !next.startsWith('--')) {
+        if (!BOOLEAN_FLAGS.has(key) && next !== undefined && !next.startsWith('--')) {
           flags[key] = next;
           i++;
         } else {
@@ -99,7 +113,7 @@ Commands:
   devmap history [query]
   devmap sync [--full]
   devmap check [--strict]
-  devmap add <concept|design|module|feature|fix|collision> <id> --title "..." --summary "..." [--zone public|auth|internal] [--links a,b] [--refs f#s] [--affects a,b] [--severity blocker|warning] [--collision-type technical|security|architecture|product]
+  devmap add <concept|design|module|feature|fix|collision> <id> --title "..." --summary "..." [--zone public|auth|internal] [--links a,b] [--refs f#s] [--affects a,b] [--severity blocker|warning] [--collision-type technical|security|architecture|product] [--options-json '[...]']
   devmap set-status <id> <status> [--note "..."] [--option A] [--custom "..."] [--refs f#s] [--implemented f#s]
   devmap delete <id>
   devmap hook <install|remove|status>
@@ -144,7 +158,17 @@ async function main() {
     let migration = null;
     const maybeProjectRoot = flags.root ? path.resolve(String(flags.root)) : findProjectRoot(process.cwd());
     if (flags.migrate && !flags.check && maybeProjectRoot) {
-      migration = migrateProject(maybeProjectRoot, { dryRun: false }, __dirname);
+      const targetCli = path.join(res.installDir || path.resolve(__dirname, '..'), 'engine', 'cli.mjs');
+      if (fs.existsSync(targetCli)) {
+        const rawMig = execFileSync(
+          process.execPath,
+          [targetCli, 'migrate', '--root', maybeProjectRoot, '--json'],
+          { encoding: 'utf8' }
+        );
+        migration = JSON.parse(rawMig);
+      } else {
+        migration = migrateProject(maybeProjectRoot, { dryRun: false }, __dirname);
+      }
     }
 
     if (flags.json) {
@@ -294,6 +318,19 @@ async function main() {
     const type = positionals[1];
     const id = positionals[2];
     if (!type || !id) throw new Error('Usage: devmap add <type> <id> --title "..." --summary "..."');
+    let options;
+    if (flags['options-json'] !== undefined && flags['options-json'] !== true) {
+      let parsedOpts;
+      try {
+        parsedOpts = JSON.parse(String(flags['options-json']));
+      } catch {
+        throw new Error('Invalid JSON passed to --options-json');
+      }
+      if (!Array.isArray(parsedOpts)) {
+        throw new Error('--options-json must be a JSON array of option objects');
+      }
+      options = parsedOpts;
+    }
     const created = createNodeFile(root, {
       type,
       id,
@@ -307,6 +344,7 @@ async function main() {
       affects: splitListFlag(flags.affects),
       severity: flags.severity,
       collision_type: flags['collision-type'],
+      options,
       guard: Boolean(flags.guard)
     });
     if (flags.json) {

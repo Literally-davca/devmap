@@ -197,9 +197,14 @@
     selectedId: null,
     selectedDetail: null,
     detailDirty: false,
+    formDirty: false,
+    actionDirty: false,
     docMode: 'read',
     fullscreenOpen: false,
     draftBody: '',
+    draftMeta: null,
+    draftReviewNote: '',
+    draftCustomSolution: '',
     expandedCodeNodes: new Set(),
     showArchived: false,
     expandAllCode: false,
@@ -287,7 +292,7 @@
       requestAnimationFrame(() => fitToView());
     }
 
-    if (state.selectedId && !state.detailDirty) {
+    if (state.selectedId && !isDetailDirty()) {
       await loadNodeDetail(state.selectedId);
     }
   }
@@ -306,6 +311,24 @@
     applyI18n();
   }
 
+  function bucketOf(node) {
+    if (node.type === 'collision') {
+      if (node.status === 'resolved' || node.status === 'dismissed') return 'done';
+      if (node.status === 'custom_proposal') return 'in_progress';
+      if (node.status === 'open' && node.severity === 'warning') return 'review';
+      return 'blocked';
+    }
+    if (node.status === 'done') return 'done';
+    if (node.status === 'rejected') return 'rejected';
+    if (node.effectiveBlocked || node.status === 'blocked') return 'blocked';
+    if (node.status === 'functional_ok') return 'functional_ok';
+    if (node.status === 'review') return 'review';
+    if (node.status === 'in_progress') return 'in_progress';
+    if (node.status === 'approved') return 'approved';
+    if (node.status === 'planned') return 'planned';
+    return 'idea';
+  }
+
   function computeWorkCounts() {
     const nodes = state.appState?.graph?.nodes || [];
     const work = nodes.filter((n) => (n.type === 'feature' || n.type === 'fix') && n.status !== 'rejected');
@@ -321,14 +344,8 @@
       idea: 0
     };
     for (const n of work) {
-      if (n.status === 'done') counts.done++;
-      else if (n.status === 'functional_ok') counts.functional_ok++;
-      else if (n.status === 'review') counts.review++;
-      else if (n.effectiveBlocked || n.status === 'blocked') counts.blocked++;
-      else if (n.status === 'in_progress') counts.in_progress++;
-      else if (n.status === 'approved') counts.approved++;
-      else if (n.status === 'planned') counts.planned++;
-      else counts.idea++;
+      const b = bucketOf(n);
+      if (counts[b] !== undefined) counts[b]++;
     }
     return counts;
   }
@@ -514,13 +531,7 @@
     if (state.filterZone !== 'all' && node.zone !== state.filterZone) return false;
     if (state.filterStatus !== 'all') {
       if (node.type !== 'feature' && node.type !== 'fix') return false;
-      if (state.filterStatus === 'blocked') {
-        if (!(node.effectiveBlocked || node.status === 'blocked')) return false;
-      } else if (state.filterStatus === 'planned' || state.filterStatus === 'idea' || state.filterStatus === 'in_progress' || state.filterStatus === 'approved') {
-        if (node.effectiveBlocked || node.status !== state.filterStatus) return false;
-      } else if (node.status !== state.filterStatus) {
-        return false;
-      }
+      if (bucketOf(node) !== state.filterStatus) return false;
     }
     if (state.search) {
       const q = state.search.toLowerCase();
@@ -878,18 +889,18 @@
       .filter(matchesFilter);
 
     const cols = [
-      { key: 'idea', title: t('stIdea'), dot: 'var(--muted)', match: (n) => !n.effectiveBlocked && n.status === 'idea' },
-      { key: 'planned', title: t('stPlanned'), dot: '#60a5fa', match: (n) => !n.effectiveBlocked && n.status === 'planned' },
-      { key: 'blocked', title: t('stBlocked'), dot: 'var(--danger)', match: (n) => n.status !== 'done' && n.status !== 'rejected' && (n.effectiveBlocked || n.status === 'blocked' || (n.type === 'collision' && n.status === 'open')) },
-      { key: 'approved', title: t('stApproved'), dot: '#38bdf8', match: (n) => !n.effectiveBlocked && n.status === 'approved' },
-      { key: 'in_progress', title: t('stActive'), dot: 'var(--warning)', match: (n) => !n.effectiveBlocked && (n.status === 'in_progress' || n.status === 'custom_proposal') },
-      { key: 'review', title: t('stReview'), dot: 'var(--primary)', match: (n) => !n.effectiveBlocked && n.status === 'review' },
-      { key: 'functional_ok', title: t('stPolish'), dot: 'var(--pink)', match: (n) => !n.effectiveBlocked && n.status === 'functional_ok' },
-      { key: 'done', title: t('stDone'), dot: 'var(--success)', match: (n) => n.status === 'done' || n.status === 'resolved' }
+      { key: 'idea', title: t('stIdea'), dot: 'var(--muted)' },
+      { key: 'planned', title: t('stPlanned'), dot: '#60a5fa' },
+      { key: 'blocked', title: t('stBlocked'), dot: 'var(--danger)' },
+      { key: 'approved', title: t('stApproved'), dot: '#38bdf8' },
+      { key: 'in_progress', title: t('stActive'), dot: 'var(--warning)' },
+      { key: 'review', title: t('stReview'), dot: 'var(--primary)' },
+      { key: 'functional_ok', title: t('stPolish'), dot: 'var(--pink)' },
+      { key: 'done', title: t('stDone'), dot: 'var(--success)' }
     ];
 
     for (const col of cols) {
-      const items = nodes.filter(col.match);
+      const items = nodes.filter((n) => bucketOf(n) === col.key);
       const colEl = document.createElement('div');
       colEl.className = 'kanban-col';
       colEl.innerHTML = `
@@ -1155,21 +1166,75 @@
     $('btnCloseDetail').onclick = () => closeDetail();
   }
 
+  function isDetailDirty() {
+    return Boolean(state.formDirty || state.actionDirty);
+  }
+
+  function syncDirtyFlags() {
+    state.detailDirty = isDetailDirty();
+    if (!state.detailDirty) {
+      $('dirtyBanner')?.classList.add('hidden');
+      $('fsDirtyBanner')?.classList.add('hidden');
+    }
+  }
+
+  function syncDraftsFromNode(node) {
+    state.draftBody = node?.body || '';
+    state.draftMeta = {
+      title: node?.title || '',
+      summary: node?.summary || '',
+      status: node?.status || '',
+      zone: node?.zone || 'auth',
+      links: (node?.links || []).join(', '),
+      code_refs: (node?.code_refs || []).join(', ')
+    };
+    state.draftReviewNote = '';
+    state.draftCustomSolution = node?.custom_solution || '';
+    state.formDirty = false;
+    state.actionDirty = false;
+    state.detailDirty = false;
+  }
+
+  function captureVisibleDrafts() {
+    const useFs = state.fullscreenOpen;
+    const prefix = useFs ? 'fs' : 'ed';
+    if (!state.draftMeta) state.draftMeta = {};
+    if ($(`${prefix}Title`)) state.draftMeta.title = $(`${prefix}Title`).value;
+    if ($(`${prefix}Summary`)) state.draftMeta.summary = $(`${prefix}Summary`).value;
+    if ($(`${prefix}Status`)) state.draftMeta.status = $(`${prefix}Status`).value;
+    if ($(`${prefix}Zone`)) state.draftMeta.zone = $(`${prefix}Zone`).value;
+    if ($(`${prefix}Links`)) state.draftMeta.links = $(`${prefix}Links`).value;
+    if ($(`${prefix}Refs`)) state.draftMeta.code_refs = $(`${prefix}Refs`).value;
+    const bodyEl = $(`${prefix}Body`);
+    if (bodyEl) state.draftBody = bodyEl.value;
+    const activeContainer = useFs ? $('docModal') : $('detailBody');
+    const noteEl = activeContainer?.querySelector('#reviewNoteInput');
+    if (noteEl) state.draftReviewNote = noteEl.value;
+    const customEl = activeContainer?.querySelector('#customSolInput');
+    if (customEl) state.draftCustomSolution = customEl.value;
+  }
+
   function guardDirty() {
-    if (!state.detailDirty) return true;
+    if (!isDetailDirty()) return true;
     $('dirtyBanner').classList.remove('hidden');
+    if (state.fullscreenOpen) $('fsDirtyBanner')?.classList.remove('hidden');
     return false;
   }
 
   function closeDetail(force = false) {
     if (!state.selectedId) return;
     if (!force && !guardDirty()) return;
+    state.formDirty = false;
+    state.actionDirty = false;
     state.detailDirty = false;
     state.fullscreenOpen = false;
     $('docModal').classList.add('hidden');
     state.selectedId = null;
     state.selectedDetail = null;
     state.draftBody = '';
+    state.draftMeta = null;
+    state.draftReviewNote = '';
+    state.draftCustomSolution = '';
     $('dirtyBanner').classList.add('hidden');
     $('detailBody').classList.add('hidden');
     $('detailEmpty').classList.remove('hidden');
@@ -1181,6 +1246,8 @@
   async function selectNode(id) {
     if (state.selectedId !== id && !guardDirty()) return;
     const wasClosed = !state.selectedId;
+    state.formDirty = false;
+    state.actionDirty = false;
     state.detailDirty = false;
     $('dirtyBanner').classList.add('hidden');
     state.selectedId = id;
@@ -1197,7 +1264,7 @@
     try {
       const detail = await api(`/api/node/${encodeURIComponent(id)}`);
       state.selectedDetail = detail;
-      state.draftBody = detail.node?.body || '';
+      syncDraftsFromNode(detail.node);
       renderDetailPanel(detail);
       if (state.fullscreenOpen) {
         renderFullscreenDoc();
@@ -1213,6 +1280,14 @@
     const box = $('detailBody');
     box.classList.remove('hidden');
 
+    const meta = state.draftMeta || {
+      title: node.title || '',
+      summary: node.summary || '',
+      status: node.status || '',
+      zone: node.zone || 'auth',
+      links: (node.links || []).join(', '),
+      code_refs: (node.code_refs || []).join(', ')
+    };
     const isCollision = node.type === 'collision';
     const isWork = node.type === 'feature' || node.type === 'fix';
     const statusChoices = isCollision
@@ -1220,6 +1295,8 @@
       : isWork
         ? ['idea', 'planned', 'blocked', 'approved', 'in_progress', 'review', 'functional_ok', 'done', 'rejected']
         : ['active', 'draft', 'done'];
+    const curStatus = meta.status || node.status;
+    if (curStatus && !statusChoices.includes(curStatus)) statusChoices.unshift(curStatus);
 
     const currentBody = state.draftBody !== undefined ? state.draftBody : (node.body || '');
 
@@ -1237,7 +1314,7 @@
             <button type="button" id="btnCloseDetail" class="btn btn-sm btn-ghost" title="Close (Esc)">✕</button>
           </div>
         </div>
-        <strong style="font-size:15px">${escapeHtml(node.title)}</strong>
+        <strong style="font-size:15px">${escapeHtml(meta.title || node.title)}</strong>
         <span class="list-item-sub">${escapeHtml(node.id)}</span>
       </div>
     `;
@@ -1255,27 +1332,27 @@
     html += `
       <form id="editNodeForm" class="card-box">
         <label style="font-size:11px;color:var(--muted)">Title</label>
-        <input id="edTitle" class="input" value="${escapeHtml(node.title)}" />
+        <input id="edTitle" class="input" value="${escapeHtml(meta.title)}" />
         <label style="font-size:11px;color:var(--muted)">Summary (agent 1-liner)</label>
-        <input id="edSummary" class="input" value="${escapeHtml(node.summary)}" />
+        <input id="edSummary" class="input" value="${escapeHtml(meta.summary)}" />
         <div class="form-row-2">
           <div>
             <label style="font-size:11px;color:var(--muted)">Status</label>
             <select id="edStatus" class="select">
-              ${statusChoices.map((s) => `<option value="${s}" ${node.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+              ${statusChoices.map((s) => `<option value="${s}" ${curStatus === s ? 'selected' : ''}>${s}</option>`).join('')}
             </select>
           </div>
           <div>
             <label style="font-size:11px;color:var(--muted)">Zone</label>
             <select id="edZone" class="select">
-              ${['public', 'auth', 'internal'].map((z) => `<option value="${z}" ${node.zone === z ? 'selected' : ''}>${z}</option>`).join('')}
+              ${['public', 'auth', 'internal'].map((z) => `<option value="${z}" ${meta.zone === z ? 'selected' : ''}>${z}</option>`).join('')}
             </select>
           </div>
         </div>
         <label style="font-size:11px;color:var(--muted)">Links (node IDs)</label>
-        <input id="edLinks" class="input" value="${escapeHtml((node.links || []).join(', '))}" />
+        <input id="edLinks" class="input" value="${escapeHtml(meta.links)}" />
         <label style="font-size:11px;color:var(--muted)">Code refs (file#symbol)</label>
-        <input id="edRefs" class="input" value="${escapeHtml((node.code_refs || []).join(', '))}" />
+        <input id="edRefs" class="input" value="${escapeHtml(meta.code_refs)}" />
 
         <div class="doc-box-head">
           <div class="doc-toggle">
@@ -1306,15 +1383,16 @@
     $('btnCopyPrompt').onclick = () => copyAgentPrompt(node);
     $('btnExpandDoc').onclick = () => openFullscreenDoc();
     $('btnOpenFullscreen').onclick = () => openFullscreenDoc();
-    $('btnCopyPlain').onclick = () => copyPlainText(state.draftBody);
+    $('btnCopyPlain').onclick = () => copyPlainText($('edBody') ? $('edBody').value : state.draftBody);
     if ($('btnDeleteNode')) $('btnDeleteNode').onclick = () => deleteCurrentNode(node);
 
     $('btnDocRead').onclick = () => {
-      if ($('edBody')) state.draftBody = $('edBody').value;
+      captureVisibleDrafts();
       state.docMode = 'read';
       renderDetailPanel(state.selectedDetail);
     };
     $('btnDocEdit').onclick = () => {
+      captureVisibleDrafts();
       state.docMode = 'edit';
       renderDetailPanel(state.selectedDetail);
       requestAnimationFrame(() => $('edBody')?.focus());
@@ -1324,6 +1402,7 @@
       wireMarkdownCheckboxes($('mdPreview'), node);
       $('mdPreview').ondblclick = (ev) => {
         if (ev.target.closest('input, a, label')) return;
+        captureVisibleDrafts();
         state.docMode = 'edit';
         renderDetailPanel(state.selectedDetail);
         requestAnimationFrame(() => $('edBody')?.focus());
@@ -1333,11 +1412,14 @@
     wireNodeActionHandlers(box, node);
 
     const editForm = $('editNodeForm');
-    editForm.addEventListener('input', (ev) => {
-      state.detailDirty = true;
+    const onFormMutation = (ev) => {
+      state.formDirty = true;
+      syncDirtyFlags();
+      captureVisibleDrafts();
       if (ev.target?.id === 'edBody') state.draftBody = ev.target.value;
-    });
-    editForm.addEventListener('change', () => { state.detailDirty = true; });
+    };
+    editForm.addEventListener('input', onFormMutation);
+    editForm.addEventListener('change', onFormMutation);
     editForm.onsubmit = async (ev) => {
       ev.preventDefault();
       await saveCurrentEditForm();
@@ -1345,6 +1427,7 @@
   }
 
   function renderCollisionBoxHtml(node) {
+    const customVal = state.draftCustomSolution !== undefined ? state.draftCustomSolution : (node.custom_solution || '');
     return `
       <div class="card-box">
         <div class="detail-meta">
@@ -1365,15 +1448,17 @@
           </div>
         `).join('')}
         <label style="font-size:11px;color:var(--muted);font-weight:600">${t('customProposalTitle')}</label>
-        <textarea id="customSolInput" class="textarea" rows="3">${escapeHtml(node.custom_solution || '')}</textarea>
+        <textarea id="customSolInput" class="textarea" rows="3">${escapeHtml(customVal)}</textarea>
         <button id="btnSubmitCustom" class="btn btn-sm btn-warning">${t('submitCustom')}</button>
       </div>
     `;
   }
 
   function renderReviewBoxHtml(node) {
-    const blocked = Boolean(node.effectiveBlocked);
-    const approveDis = blocked ? `disabled title="${escapeHtml(t('blockedApproveHint'))}"` : '';
+    const hasOpenBlockers = (node.blockingCollisions || []).length > 0;
+    const approveDis = hasOpenBlockers ? `disabled title="${escapeHtml(t('blockedApproveHint'))}"` : '';
+    const prevNote = node.polish_note || node.done_note || '';
+    const phText = prevNote ? `${t('notePlaceholder')} (${prevNote})` : t('notePlaceholder');
     let heading = t('reviewActions');
     let buttons = '';
 
@@ -1405,7 +1490,7 @@
     return `
       <div class="card-box">
         <strong style="font-size:12px">${heading}</strong>
-        <input id="reviewNoteInput" class="input" placeholder="${t('notePlaceholder')}" value="${escapeHtml(node.polish_note || node.done_note || '')}" />
+        <input id="reviewNoteInput" class="input" placeholder="${escapeHtml(phText)}" value="${escapeHtml(state.draftReviewNote || '')}" />
         <div class="btn-row">
           ${buttons}
         </div>
@@ -1428,42 +1513,86 @@
     container.querySelectorAll('.chip-code').forEach((chip) => {
       chip.onclick = () => openCodeSlice(chip.dataset.ref);
     });
+
+    const noteEl = container.querySelector('#reviewNoteInput');
+    if (noteEl) {
+      noteEl.addEventListener('input', (ev) => {
+        state.draftReviewNote = ev.target.value;
+        state.actionDirty = state.draftReviewNote.length > 0;
+        syncDirtyFlags();
+      });
+    }
+
+    const customEl = container.querySelector('#customSolInput');
+    if (customEl) {
+      customEl.addEventListener('input', (ev) => {
+        state.draftCustomSolution = ev.target.value;
+        state.actionDirty = state.draftCustomSolution !== (node.custom_solution || '');
+        syncDirtyFlags();
+      });
+    }
+
     container.querySelectorAll('.btn-choose-opt').forEach((btn) => {
       btn.onclick = async () => {
-        await api(`/api/collision/${encodeURIComponent(node.id)}/decide`, {
-          method: 'POST',
-          body: JSON.stringify({ chosen_option: btn.dataset.opt })
-        });
-        showToast(t('savedToast'));
-        await refreshAll();
+        if (state.formDirty && !guardDirty()) return;
+        try {
+          await api(`/api/collision/${encodeURIComponent(node.id)}/decide`, {
+            method: 'POST',
+            body: JSON.stringify({ chosen_option: btn.dataset.opt })
+          });
+          state.formDirty = false;
+          state.actionDirty = false;
+          syncDirtyFlags();
+          showToast(t('savedToast'));
+          await refreshAll();
+        } catch (err) {
+          showToast(err.message);
+        }
       };
     });
 
     const btnCustom = container.querySelector('#btnSubmitCustom');
     if (btnCustom) {
       btnCustom.onclick = async () => {
+        if (state.formDirty && !guardDirty()) return;
         const custom_solution = container.querySelector('#customSolInput').value.trim();
         if (!custom_solution) return;
-        await api(`/api/collision/${encodeURIComponent(node.id)}/decide`, {
-          method: 'POST',
-          body: JSON.stringify({ custom_solution })
-        });
-        showToast(t('savedToast'));
-        await refreshAll();
+        try {
+          await api(`/api/collision/${encodeURIComponent(node.id)}/decide`, {
+            method: 'POST',
+            body: JSON.stringify({ custom_solution })
+          });
+          state.formDirty = false;
+          state.actionDirty = false;
+          syncDirtyFlags();
+          showToast(t('savedToast'));
+          await refreshAll();
+        } catch (err) {
+          showToast(err.message);
+        }
       };
     }
 
     const workBtns = container.querySelectorAll('.btn-work-status[data-next-status]');
     if (workBtns.length > 0) {
       const sendWorkStatus = async (status) => {
+        if (state.formDirty && !guardDirty()) return;
         const note = container.querySelector('#reviewNoteInput')?.value.trim() || '';
-        state.detailDirty = false;
-        await api(`/api/node/${encodeURIComponent(node.id)}`, {
-          method: 'PUT',
-          body: JSON.stringify({ status, note })
-        });
-        showToast(t('savedToast'));
-        await refreshAll();
+        const payload = { status };
+        if (note) payload.note = note;
+        try {
+          await api(`/api/node/${encodeURIComponent(node.id)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+          state.formDirty = false;
+          state.actionDirty = false;
+          syncDirtyFlags();
+          showToast(t('savedToast'));
+          await refreshAll();
+        } catch (err) {
+          showToast(err.message);
+        }
       };
       workBtns.forEach((btn) => {
         btn.onclick = () => {
@@ -1494,7 +1623,7 @@
 
   function openFullscreenDoc() {
     if (!state.selectedDetail) return;
-    if ($('edBody')) state.draftBody = $('edBody').value;
+    captureVisibleDrafts();
     state.fullscreenOpen = true;
     $('docModal').classList.remove('hidden');
     renderFullscreenDoc();
@@ -1502,14 +1631,15 @@
 
   function closeFullscreenDoc(force = false) {
     if (!state.fullscreenOpen) return;
-    if (!force && state.detailDirty) {
+    if (!force && isDetailDirty()) {
       const b = $('fsDirtyBanner');
       if (b) b.classList.remove('hidden');
       return;
     }
     if (force && state.selectedDetail) {
-      state.detailDirty = false;
-      state.draftBody = state.selectedDetail.node?.body || '';
+      syncDraftsFromNode(state.selectedDetail.node);
+    } else {
+      captureVisibleDrafts();
     }
     state.fullscreenOpen = false;
     $('docModal').classList.add('hidden');
@@ -1523,6 +1653,14 @@
     if (!detail) return;
     const { node, resolvedRefs } = detail;
     const modal = $('docModal');
+    const meta = state.draftMeta || {
+      title: node.title || '',
+      summary: node.summary || '',
+      status: node.status || '',
+      zone: node.zone || 'auth',
+      links: (node.links || []).join(', '),
+      code_refs: (node.code_refs || []).join(', ')
+    };
     const isCollision = node.type === 'collision';
     const isWork = node.type === 'feature' || node.type === 'fix';
     const statusChoices = isCollision
@@ -1530,6 +1668,8 @@
       : isWork
         ? ['idea', 'planned', 'blocked', 'approved', 'in_progress', 'review', 'functional_ok', 'done', 'rejected']
         : ['active', 'draft', 'done'];
+    const curStatus = meta.status || node.status;
+    if (curStatus && !statusChoices.includes(curStatus)) statusChoices.unshift(curStatus);
     const currentBody = state.draftBody !== undefined ? state.draftBody : (node.body || '');
 
     modal.innerHTML = `
@@ -1538,7 +1678,7 @@
           <div class="doc-main-head">
             <div class="doc-main-title">
               <span class="badge badge-info">${escapeHtml(node.type)}</span>
-              <strong id="fsTitleText">${escapeHtml(node.title)}</strong>
+              <strong id="fsTitleText">${escapeHtml(meta.title || node.title)}</strong>
               <span class="pill">.devmap/${escapeHtml(node.file)}</span>
             </div>
             <div class="btn-row">
@@ -1573,27 +1713,27 @@
               <span class="list-item-sub">${escapeHtml(node.id)}</span>
             </div>
             <label style="font-size:11px;color:var(--muted)">Title</label>
-            <input id="fsTitle" class="input" value="${escapeHtml(node.title)}" />
+            <input id="fsTitle" class="input" value="${escapeHtml(meta.title)}" />
             <label style="font-size:11px;color:var(--muted)">Summary</label>
-            <input id="fsSummary" class="input" value="${escapeHtml(node.summary)}" />
+            <input id="fsSummary" class="input" value="${escapeHtml(meta.summary)}" />
             <div class="form-row-2">
               <div>
                 <label style="font-size:11px;color:var(--muted)">Status</label>
                 <select id="fsStatus" class="select">
-                  ${statusChoices.map((s) => `<option value="${s}" ${node.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+                  ${statusChoices.map((s) => `<option value="${s}" ${curStatus === s ? 'selected' : ''}>${s}</option>`).join('')}
                 </select>
               </div>
               <div>
                 <label style="font-size:11px;color:var(--muted)">Zone</label>
                 <select id="fsZone" class="select">
-                  ${['public', 'auth', 'internal'].map((z) => `<option value="${z}" ${node.zone === z ? 'selected' : ''}>${z}</option>`).join('')}
+                  ${['public', 'auth', 'internal'].map((z) => `<option value="${z}" ${meta.zone === z ? 'selected' : ''}>${z}</option>`).join('')}
                 </select>
               </div>
             </div>
             <label style="font-size:11px;color:var(--muted)">Links</label>
-            <input id="fsLinks" class="input" value="${escapeHtml((node.links || []).join(', '))}" />
+            <input id="fsLinks" class="input" value="${escapeHtml(meta.links)}" />
             <label style="font-size:11px;color:var(--muted)">Code refs</label>
-            <input id="fsRefs" class="input" value="${escapeHtml((node.code_refs || []).join(', '))}" />
+            <input id="fsRefs" class="input" value="${escapeHtml(meta.code_refs)}" />
             ${node.id !== 'concept' ? `<button type="button" id="fsDeleteBtn" class="btn btn-sm btn-danger">${t('deleteNode')}</button>` : ''}
           </form>
           ${isCollision ? renderCollisionBoxHtml(node) : ''}
@@ -1604,6 +1744,7 @@
     `;
 
     const syncFsMetaToPanel = () => {
+      captureVisibleDrafts();
       if ($('edTitle')) $('edTitle').value = $('fsTitle').value;
       if ($('edSummary')) $('edSummary').value = $('fsSummary').value;
       if ($('edStatus')) $('edStatus').value = $('fsStatus').value;
@@ -1614,24 +1755,31 @@
     };
 
     const saveFromFullscreen = async () => {
-      if ($('fsBody')) state.draftBody = $('fsBody').value;
-      await api(`/api/node/${encodeURIComponent(node.id)}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          title: $('fsTitle').value,
-          summary: $('fsSummary').value,
-          status: $('fsStatus').value,
-          zone: $('fsZone').value,
-          links: $('fsLinks').value.split(',').map((s) => s.trim()).filter(Boolean),
-          code_refs: $('fsRefs').value.split(',').map((s) => s.trim()).filter(Boolean),
-          body: state.draftBody
-        })
-      });
-      state.detailDirty = false;
-      $('dirtyBanner').classList.add('hidden');
-      $('fsDirtyBanner').classList.add('hidden');
-      showToast(t('savedToast'));
-      await refreshAll();
+      captureVisibleDrafts();
+      const bodyPayload = {
+        title: $('fsTitle').value,
+        summary: $('fsSummary').value,
+        zone: $('fsZone').value,
+        links: $('fsLinks').value.split(',').map((s) => s.trim()).filter(Boolean),
+        code_refs: $('fsRefs').value.split(',').map((s) => s.trim()).filter(Boolean),
+        body: state.draftBody
+      };
+      if ($('fsStatus').value !== node.status) {
+        bodyPayload.status = $('fsStatus').value;
+      }
+      try {
+        await api(`/api/node/${encodeURIComponent(node.id)}`, {
+          method: 'PUT',
+          body: JSON.stringify(bodyPayload)
+        });
+        state.formDirty = false;
+        state.actionDirty = false;
+        syncDirtyFlags();
+        showToast(t('savedToast'));
+        await refreshAll();
+      } catch (err) {
+        showToast(err.message);
+      }
     };
 
     $('fsCloseBtn').onclick = () => closeFullscreenDoc();
@@ -1643,13 +1791,12 @@
     if ($('fsDeleteBtn')) $('fsDeleteBtn').onclick = () => deleteCurrentNode(node);
 
     $('fsDocRead').onclick = () => {
-      if ($('fsBody')) state.draftBody = $('fsBody').value;
-      syncFsMetaToPanel();
+      captureVisibleDrafts();
       state.docMode = 'read';
       renderFullscreenDoc();
     };
     $('fsDocEdit').onclick = () => {
-      syncFsMetaToPanel();
+      captureVisibleDrafts();
       state.docMode = 'edit';
       renderFullscreenDoc();
       requestAnimationFrame(() => $('fsBody')?.focus());
@@ -1659,6 +1806,7 @@
       wireMarkdownCheckboxes($('fsMdPreview'), node);
       $('fsMdPreview').ondblclick = (ev) => {
         if (ev.target.closest('input, a, label')) return;
+        captureVisibleDrafts();
         state.docMode = 'edit';
         renderFullscreenDoc();
         requestAnimationFrame(() => $('fsBody')?.focus());
@@ -1668,16 +1816,19 @@
     if ($('fsBody')) {
       $('fsBody').addEventListener('input', (ev) => {
         state.draftBody = ev.target.value;
-        state.detailDirty = true;
+        state.formDirty = true;
+        syncDirtyFlags();
       });
     }
 
     $('fsMetaForm').addEventListener('input', () => {
-      state.detailDirty = true;
+      state.formDirty = true;
+      syncDirtyFlags();
       syncFsMetaToPanel();
     });
     $('fsMetaForm').addEventListener('change', () => {
-      state.detailDirty = true;
+      state.formDirty = true;
+      syncDirtyFlags();
       syncFsMetaToPanel();
     });
 
@@ -1752,11 +1903,17 @@
   async function deleteCurrentNode(node) {
     if (!node || node.id === 'concept') return;
     if (!window.confirm(t('deleteConfirm'))) return;
-    await api(`/api/node/${encodeURIComponent(node.id)}`, { method: 'DELETE' });
-    state.detailDirty = false;
-    closeDetail(true);
-    showToast(t('deletedToast'));
-    await refreshAll();
+    try {
+      await api(`/api/node/${encodeURIComponent(node.id)}`, { method: 'DELETE' });
+      state.formDirty = false;
+      state.actionDirty = false;
+      state.detailDirty = false;
+      closeDetail(true);
+      showToast(t('deletedToast'));
+      await refreshAll();
+    } catch (err) {
+      showToast(err.message);
+    }
   }
 
   async function openCodeSlice(ref) {
@@ -1856,23 +2013,38 @@
 
   async function saveCurrentEditForm() {
     if (!state.selectedId || !$('editNodeForm')) return;
-    if ($('edBody')) state.draftBody = $('edBody').value;
-    await api(`/api/node/${encodeURIComponent(state.selectedId)}`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        title: $('edTitle').value,
-        summary: $('edSummary').value,
-        status: $('edStatus').value,
-        zone: $('edZone').value,
-        links: $('edLinks').value.split(',').map((s) => s.trim()).filter(Boolean),
-        code_refs: $('edRefs').value.split(',').map((s) => s.trim()).filter(Boolean),
-        body: state.draftBody
-      })
-    });
-    state.detailDirty = false;
-    $('dirtyBanner').classList.add('hidden');
-    showToast(t('savedToast'));
-    await refreshAll();
+    captureVisibleDrafts();
+    const baseStatus = state.selectedDetail?.node?.status;
+    const payload = {
+      title: $('edTitle').value,
+      summary: $('edSummary').value,
+      zone: $('edZone').value,
+      links: $('edLinks').value.split(',').map((s) => s.trim()).filter(Boolean),
+      code_refs: $('edRefs').value.split(',').map((s) => s.trim()).filter(Boolean),
+      body: state.draftBody
+    };
+    if ($('edStatus').value !== baseStatus) {
+      payload.status = $('edStatus').value;
+    }
+    try {
+      await api(`/api/node/${encodeURIComponent(state.selectedId)}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      });
+      state.formDirty = false;
+      state.actionDirty = false;
+      syncDirtyFlags();
+      showToast(t('savedToast'));
+      await refreshAll();
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
+  function syncAddStatusVisibility() {
+    const tVal = $('addType').value;
+    const isWorkType = tVal === 'feature' || tVal === 'fix';
+    $('addStatusWrap')?.classList.toggle('hidden', !isWorkType);
   }
 
   function openAddModal(prefill = {}) {
@@ -1886,6 +2058,7 @@
     $('addLinks').value = prefill.links || '';
     $('addRefs').value = prefill.code_refs || '';
     $('addBody').value = prefill.body || '';
+    syncAddStatusVisibility();
     $('addModal').classList.remove('hidden');
   }
 
@@ -2096,12 +2269,16 @@
             ? lines[idx].replace(/^(\s*[-*]\s+)\[ \]/, '$1[x]')
             : lines[idx].replace(/^(\s*[-*]\s+)\[[xX]\]/, '$1[ ]');
           state.draftBody = lines.join('\n');
-          await api(`/api/node/${encodeURIComponent(node.id)}`, {
-            method: 'PUT',
-            body: JSON.stringify({ body: state.draftBody })
-          });
-          showToast(t('savedToast'));
-          await refreshAll();
+          try {
+            await api(`/api/node/${encodeURIComponent(node.id)}`, {
+              method: 'PUT',
+              body: JSON.stringify({ body: state.draftBody })
+            });
+            showToast(t('savedToast'));
+            await refreshAll();
+          } catch (err) {
+            showToast(err.message);
+          }
         }
       });
     });
@@ -2235,6 +2412,7 @@
     } else if (k === 'n') {
       openAddModal();
     } else if (k === 'e' && state.selectedDetail) {
+      captureVisibleDrafts();
       state.docMode = state.docMode === 'read' ? 'edit' : 'read';
       if (state.fullscreenOpen) renderFullscreenDoc();
       else renderDetailPanel(state.selectedDetail);
@@ -2307,6 +2485,7 @@
   $('btnDiscardDirty').onclick = () => closeDetail(true);
 
   $('btnLang').onclick = () => {
+    if (state.selectedDetail) captureVisibleDrafts();
     state.lang = state.lang === 'en' ? 'cs' : 'en';
     const langKey = `devmap.lang.${state.appState?.project?.name || 'default'}`;
     localStorage.setItem(langKey, state.lang);
@@ -2323,33 +2502,45 @@
   };
 
   $('btnAddNode').onclick = () => openAddModal();
+  $('addType').onchange = () => syncAddStatusVisibility();
   $('btnCloseModal').onclick = () => $('addModal').classList.add('hidden');
   $('btnCancelModal').onclick = () => $('addModal').classList.add('hidden');
 
   $('addNodeForm').onsubmit = async (ev) => {
     ev.preventDefault();
+    const nodeType = $('addType').value;
     const payload = {
-      type: $('addType').value,
+      type: nodeType,
       id: $('addId').value.trim() || undefined,
       title: $('addTitle').value.trim(),
       summary: $('addSummary').value.trim(),
       zone: $('addZone').value,
-      status: $('addStatus').value,
       links: $('addLinks').value.split(',').map((s) => s.trim()).filter(Boolean),
       code_refs: $('addRefs').value.split(',').map((s) => s.trim()).filter(Boolean),
       body: $('addBody').value
     };
-    const res = await api('/api/node', { method: 'POST', body: JSON.stringify(payload) });
-    $('addModal').classList.add('hidden');
-    showToast(t('savedToast'));
-    await refreshAll();
-    if (res.node?.id) await selectNode(res.node.id);
+    if (nodeType === 'feature' || nodeType === 'fix') {
+      payload.status = $('addStatus').value;
+    }
+    try {
+      const res = await api('/api/node', { method: 'POST', body: JSON.stringify(payload) });
+      $('addModal').classList.add('hidden');
+      showToast(t('savedToast'));
+      await refreshAll();
+      if (res.node?.id) await selectNode(res.node.id);
+    } catch (err) {
+      showToast(err.message);
+    }
   };
 
   $('btnRescan').onclick = async () => {
-    await api('/api/rescan', { method: 'POST', body: JSON.stringify({ full: false }) });
-    showToast(t('rescannedToast'));
-    await refreshAll();
+    try {
+      await api('/api/rescan', { method: 'POST', body: JSON.stringify({ full: false }) });
+      showToast(t('rescannedToast'));
+      await refreshAll();
+    } catch (err) {
+      showToast(err.message);
+    }
   };
 
   $('searchInput').oninput = (ev) => { state.search = ev.target.value; renderCanvas(); };

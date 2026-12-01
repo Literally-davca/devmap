@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   createNodeFile,
   decideCollision,
+  deleteNodeFile,
   migrateProject,
   runChecks,
   syncGraph,
@@ -135,6 +136,7 @@ const TOOLS = [
         links: { type: 'array', items: { type: 'string' } },
         affects: { type: 'array', items: { type: 'string' } },
         code_refs: { type: 'array', items: { type: 'string' } },
+        options: { type: 'array', items: { type: 'object' } },
         body: { type: 'string' },
         root: { type: 'string' }
       }
@@ -152,7 +154,21 @@ const TOOLS = [
         note: { type: 'string' },
         chosen_option: { type: 'string' },
         custom_solution: { type: 'string' },
+        code_refs: { type: 'array', items: { type: 'string' } },
         implemented_in: { type: 'array', items: { type: 'string' } },
+        i18n_checked: { type: 'boolean' },
+        root: { type: 'string' }
+      }
+    }
+  },
+  {
+    name: 'devmap_delete',
+    description: 'Safely delete a non-concept node by moving it to .devmap/.trash/.',
+    inputSchema: {
+      type: 'object',
+      required: ['id'],
+      properties: {
+        id: { type: 'string' },
         root: { type: 'string' }
       }
     }
@@ -207,12 +223,18 @@ function runTool(name, args = {}) {
         });
         return `Updated collision "${args.id}" -> ${res.node.status}`;
       }
-      const res = updateNodeFile(root, args.id, {
-        status: args.status,
-        note: args.note,
-        implemented_in: args.implemented_in
-      });
+      const patch = {};
+      if (args.status !== undefined) patch.status = args.status;
+      if (args.note !== undefined) patch.note = args.note;
+      if (args.code_refs !== undefined) patch.code_refs = args.code_refs;
+      if (args.implemented_in !== undefined) patch.implemented_in = args.implemented_in;
+      if (args.i18n_checked !== undefined) patch.i18n_checked = args.i18n_checked;
+      const res = updateNodeFile(root, args.id, patch);
       return `Updated "${args.id}" -> ${res.node.status}`;
+    }
+    case 'devmap_delete': {
+      const res = deleteNodeFile(root, args.id);
+      return `Deleted "${res.deleted}" -> moved to ${res.trashPath}`;
     }
     default:
       throw new Error(`Unknown tool: ${name}`);
@@ -248,7 +270,7 @@ function handleMessage(msg) {
       result: {
         protocolVersion: params?.protocolVersion || '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'devmap', version: '0.4.0' }
+        serverInfo: { name: 'devmap', version: '0.4.1' }
       }
     });
     return;

@@ -113,11 +113,7 @@ function parseScalar(raw) {
   if (s.startsWith('"') && s.endsWith('"') && s.length >= 2) {
     return s
       .slice(1, -1)
-      .replace(/\\n/g, '\n')
-      .replace(/\\r/g, '\r')
-      .replace(/\\t/g, '\t')
-      .replace(/\\"/g, '"')
-      .replace(/\\\\/g, '\\');
+      .replace(/\\(.)/g, (_, c) => ({ n: '\n', r: '\r', t: '\t', '"': '"', '\\': '\\' }[c] ?? c));
   }
   if (s.startsWith("'") && s.endsWith("'") && s.length >= 2) {
     return s.slice(1, -1).replace(/''/g, "'");
@@ -306,7 +302,7 @@ function formatScalar(val) {
     str === 'null' ||
     str === '~' ||
     /^-?\d+(\.\d+)?$/.test(str) ||
-    /[:#\[\]{}&*!|>'"%@`\n\r]/.test(str) ||
+    /[,:#\[\]{}&*!|>'"%@`\n\r\t\\]/.test(str) ||
     /^\s|\s$/.test(str) ||
     str.startsWith('-')
   ) {
@@ -316,7 +312,8 @@ function formatScalar(val) {
         .replace(/\\/g, '\\\\')
         .replace(/"/g, '\\"')
         .replace(/\n/g, '\\n')
-        .replace(/\r/g, '\\r') +
+        .replace(/\r/g, '\\r')
+        .replace(/\t/g, '\\t') +
       '"'
     );
   }
