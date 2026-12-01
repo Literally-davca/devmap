@@ -416,6 +416,7 @@
         if (state.filterStatus === 'done') state.showArchived = true;
         $('chkShowArchived').checked = state.showArchived;
         pop.classList.add('hidden');
+        $('progressTrigger')?.setAttribute('aria-expanded', 'false');
         renderStatusChip();
         renderHeader();
         renderCanvas();
@@ -952,7 +953,7 @@
             <span>${escapeHtml(item.title)}</span>
             <span class="badge badge-zone">${escapeHtml(item.zone)}</span>
           </div>
-          <div class="list-item-sub" style="white-space:normal">${escapeHtml(item.polish_note || item.summary)}</div>
+          <div class="list-item-sub" style="white-space:normal">${formatPlainWithCode(item.polish_note || item.summary)}</div>
           <div class="detail-meta">
             <span class="pill">${escapeHtml(item.type)}</span>
             ${item.effectiveBlocked ? '<span class="badge badge-danger">BLOCKED</span>' : ''}
@@ -2241,6 +2242,10 @@
       .replace(/"/g, '&quot;');
   }
 
+  function formatPlainWithCode(str) {
+    return escapeHtml(str).replace(/`([^`\n]+)`/g, '<code class="inline-code">$1</code>');
+  }
+
   function sanitizeLinkUrl(raw) {
     const u = String(raw || '').trim();
     if (/^(javascript|data|vbscript):/i.test(u)) return null;
@@ -2599,7 +2604,10 @@
       else if (!$('codeSliceModal').classList.contains('hidden')) $('codeSliceModal').classList.add('hidden');
       else if (!$('addModal').classList.contains('hidden')) $('addModal').classList.add('hidden');
       else if (state.fullscreenOpen) closeFullscreenDoc();
-      else if (!$('progressPopover').classList.contains('hidden')) $('progressPopover').classList.add('hidden');
+      else if (!$('progressPopover').classList.contains('hidden')) {
+        $('progressPopover').classList.add('hidden');
+        $('progressTrigger')?.setAttribute('aria-expanded', 'false');
+      }
       else closeDetail();
       return;
     }
@@ -2669,11 +2677,13 @@
   // Progress popover
   $('progressTrigger').onclick = (ev) => {
     ev.stopPropagation();
-    $('progressPopover').classList.toggle('hidden');
+    const isNowHidden = $('progressPopover').classList.toggle('hidden');
+    $('progressTrigger').setAttribute('aria-expanded', String(!isNowHidden));
   };
   document.addEventListener('click', (ev) => {
     if (!ev.target.closest('.progress-anchor')) {
       $('progressPopover').classList.add('hidden');
+      $('progressTrigger')?.setAttribute('aria-expanded', 'false');
     }
   });
   $('btnClearStatusFilter').onclick = () => {

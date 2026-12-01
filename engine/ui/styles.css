@@ -47,19 +47,25 @@ html, body {
   font-size: 13px;
   overflow: hidden;
 }
+body {
+  display: flex;
+  flex-direction: column;
+}
 
 .topbar {
-  height: 52px;
+  min-height: 52px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
-  gap: 10px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  padding: 6px 12px;
+  gap: 8px 10px;
+  position: relative;
+  z-index: 40;
+  overflow: visible;
 }
 
 .topbar-left, .topbar-right, .topbar-center {
@@ -67,7 +73,7 @@ html, body {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .brand {
@@ -77,10 +83,10 @@ html, body {
   font-size: 14px;
   white-space: nowrap;
   min-width: 0;
-  max-width: 220px;
 }
 
 .brand strong {
+  max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -219,7 +225,9 @@ html, body {
 .workspace {
   display: grid;
   grid-template-columns: 280px 1fr 370px;
-  height: calc(100vh - 52px);
+  flex: 1;
+  min-height: 0;
+  height: auto;
 }
 .workspace.sidebar-collapsed {
   grid-template-columns: 48px 1fr 370px;
@@ -330,23 +338,28 @@ html, body {
 }
 .list-item:hover, .list-item.active { border-color: var(--primary); }
 .list-item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; font-weight: 600; min-width: 0; }
-.list-item-top > span:first-child { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.list-item-top > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 .list-item-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .pill, .badge {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   padding: 2px 7px;
   border-radius: 999px;
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
   white-space: nowrap;
+}
+.pill {
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 1px solid var(--border);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.pill { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
 .pill-danger, .badge-danger { background: rgba(239, 68, 68, 0.16); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.35); }
 .pill-warning, .badge-warning { background: rgba(245, 158, 11, 0.16); color: var(--warning); border: 1px solid rgba(245, 158, 11, 0.35); }
 .pill-info, .badge-info { background: rgba(56, 189, 248, 0.16); color: var(--primary); border: 1px solid rgba(56, 189, 248, 0.35); }
@@ -411,6 +424,21 @@ html, body {
   overflow-x: auto;
   overflow-y: hidden;
   align-items: stretch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) var(--bg);
+}
+.kanban-board::-webkit-scrollbar { height: 10px; }
+.kanban-board::-webkit-scrollbar-track { background: var(--bg); }
+.kanban-board::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+.kanban-board::-webkit-scrollbar-thumb:hover { background: var(--primary); }
+.inline-code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.92em;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+  color: var(--text);
 }
 .kanban-col {
   min-width: 235px;

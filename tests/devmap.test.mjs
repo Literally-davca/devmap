@@ -836,6 +836,14 @@ test('UI assets default to English and expose 6 views, touchpad mode, collapsibl
   assert.ok(css.includes('overflow-wrap: anywhere'));
   assert.ok(css.includes('min-width: 0'));
   assert.ok(css.includes('.md-table-wrap'));
+  const topbarRule = css.slice(css.indexOf('.topbar {'), css.indexOf('.topbar-left'));
+  assert.ok(!topbarRule.includes('overflow-y: hidden'));
+  assert.ok(topbarRule.includes('overflow: visible'));
+  const brandRule = css.slice(css.indexOf('.brand {'), css.indexOf('.brand strong'));
+  assert.ok(!brandRule.includes('max-width: 220px'));
+  const pillBadgeRule = css.slice(css.indexOf('.pill, .badge {'), css.indexOf('.pill {'));
+  assert.ok(pillBadgeRule.includes('flex-shrink: 0'));
+  assert.ok(js.includes('function formatPlainWithCode('));
 
   const promptSlice = js.slice(js.indexOf('function buildFeatureDesignPrompt('), js.indexOf('async function copyTextToClipboard('));
   assert.ok(promptSlice.includes('devmap-feature'));
@@ -1328,7 +1336,7 @@ test('CLI boolean flags before command, --options-json, and MCP devmap_delete/se
     });
     child.kill();
 
-    assert.equal(responses[0].result.serverInfo.version, '0.5.0');
+    assert.equal(responses[0].result.serverInfo.version, '0.5.1');
     assert.ok(responses[1].result.content[0].text.includes('Created feature "feat-mcp"'));
     assert.ok(responses[2].result.content[0].text.includes('-> review'));
     assert.ok(responses[3].result.content[0].text.includes('Deleted "feat-mcp"'));
