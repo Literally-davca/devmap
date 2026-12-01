@@ -20,5 +20,6 @@ Ask if unclear; otherwise run the requested mode:
 ## 3. Approval Gate & Idempotent Remap
 - **New map (>3 proposed modules):** Present the proposed module list + zones (`public`/`auth`/`internal`) to the user for confirmation before writing `.devmap/modules/*.md`. (For <=3 modules, write directly and summarize.)
 - **Remap (existing modules):** Check `devmap check` for `BROKEN_CODE_REF` and `UNMAPPED` buckets from `devmap blueprint`. Preserve all user notes/body sections; update only moved/new `code_refs` and add missing modules.
+- **Importing `ROADMAP.md` / `PLAN.md` / `TODO.md`:** Never trust stale headings or regex-match status words (like "done"/"hotové") inside descriptions. Cross-verify every item against actual code with `devmap blueprint` / `devmap find` before assigning `done`, `planned`, or `idea`.
 - Write all `.devmap/*.md` text in `devmap_lang` from `.devmap/project.yaml` (default `en`).
 - Finish with `devmap sync && devmap check`.

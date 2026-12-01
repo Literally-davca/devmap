@@ -603,6 +603,20 @@ export function runChecks(projectRoot) {
     }
   }
 
+  // 9. Lifecycle lag: implemented_in recorded while status is still idea/planned/approved
+  for (const n of nodes) {
+    if ((n.type === 'feature' || n.type === 'fix') && (n.status === 'idea' || n.status === 'planned' || n.status === 'approved')) {
+      if (n.implemented_in.length > 0) {
+        issues.push({
+          level: 'warning',
+          code: 'STATUS_LAG',
+          nodeId: n.id,
+          message: `Node "${n.id}" has implemented_in refs (${n.implemented_in.join(', ')}) while status is still "${n.status}". Move to "review" or "done".`
+        });
+      }
+    }
+  }
+
   return {
     ok: issues.every((i) => i.level !== 'error'),
     errors: issues.filter((i) => i.level === 'error').length,

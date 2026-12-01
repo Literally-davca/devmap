@@ -16,12 +16,14 @@ Know **what** to do and **where** to edit while burning minimal tokens.
 ## Coding Loop
 1. Run `devmap status`.
 2. Pick the highest-priority `APPROVED_NEXT` / `IN_PROGRESS` node (or handle `NEEDS_AGENT_RECHECK` first).
-3. Run `devmap context <id>`. If `zone` is `public` or `devmap impact` alerts on a `public <-> internal` boundary, read `references/security-public.md`.
-4. Read only the reported `StartLine-EndLine` ranges.
-5. Implement + run project tests.
-6. Update the node to `review` with implemented symbol refs:
+3. Move the picked node to active work: `devmap set-status <id> in_progress`.
+4. Run `devmap context <id>`. If `zone` is `public` or `devmap impact` alerts on a `public <-> internal` boundary, read `references/security-public.md`.
+5. Read only the reported `StartLine-EndLine` ranges.
+6. Implement + run project tests.
+7. **Mandatory before replying:** move the node to `review` with implemented symbol refs:
    `devmap set-status <id> review --implemented "src/file.ts#fn"`
-7. Finish with `devmap sync && devmap check`.
+   (Never leave finished work in `approved`/`in_progress`, and never set `done` without explicit user confirmation.)
+8. Finish with `devmap sync && devmap check`.
 
 ## Interactive Mind Map UI
 - Launch with `devmap open` (or tell the user to double-click `.devmap/open.cmd` / `.devmap/open.command`).

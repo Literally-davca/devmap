@@ -107,6 +107,12 @@ export function queryStatus(projectRoot) {
     }
   }
 
+  if (approved.length > 0 || inProgress.length > 0) {
+    lines.push(
+      '\nLIFECYCLE: set-status <id> in_progress when starting -> set-status <id> review --implemented "<file#sym>" + sync && check before replying.'
+    );
+  }
+
   return {
     text: lines.join('\n'),
     data: {

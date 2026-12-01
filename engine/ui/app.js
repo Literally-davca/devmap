@@ -1887,8 +1887,8 @@
     }
     if (node.type === 'fix') {
       return cs
-        ? `Oprav ${node.id} podle mapy (devmap context ${node.id}, devmap-fix).`
-        : `Fix ${node.id} using DevMap (devmap context ${node.id}, devmap-fix).`;
+        ? `Oprav ${node.id} podle mapy (devmap context ${node.id}, devmap-fix). Při začátku nastav in_progress a po dokončení a testech povinně nastav review (devmap set-status ${node.id} review --implemented "soubor#symbol") + devmap sync && devmap check.`
+        : `Fix ${node.id} using DevMap (devmap context ${node.id}, devmap-fix). Set status to in_progress when starting, and after implementing & testing set review (devmap set-status ${node.id} review --implemented "file#symbol") + devmap sync && devmap check.`;
     }
     if (node.status === 'functional_ok') {
       return cs
@@ -1897,8 +1897,8 @@
     }
     if (node.status === 'approved' || node.status === 'in_progress') {
       return cs
-        ? `Implementuj ${node.id} podle devmap (devmap context ${node.id}).`
-        : `Implement ${node.id} using DevMap (devmap context ${node.id}).`;
+        ? `Implementuj ${node.id} podle devmap (devmap context ${node.id}). Při začátku nastav in_progress a po dokončení a testech povinně přesuň do review (devmap set-status ${node.id} review --implemented "soubor#symbol") + devmap sync && devmap check.`
+        : `Implement ${node.id} using DevMap (devmap context ${node.id}). Set status to in_progress when starting, and after implementing & testing move to review (devmap set-status ${node.id} review --implemented "file#symbol") + devmap sync && devmap check.`;
     }
     if (node.status === 'idea') {
       return buildFeatureDesignPrompt(node);

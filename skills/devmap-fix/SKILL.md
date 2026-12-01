@@ -18,8 +18,10 @@ Track every repair as an atomic node in `.devmap/fixes/<id>.md` linked directly 
 - If the fix introduces a breaking contract or security change, create a `collision` node (`devmap-plan`) and lock until approved.
 
 ## 3. Implement, Verify & Archive
-1. Implement the minimal fix and run tests.
-2. Mark ready for user confirmation:
+1. Mark active when starting: `devmap set-status <fix-id> in_progress`.
+2. Implement the minimal fix and run tests.
+3. **Mandatory before replying:** mark ready for user confirmation:
    `devmap set-status <fix-id> review --implemented "src/file.ts#fn"`
-3. Run `devmap sync && devmap check`.
-4. Once the user sets `done` (with optional `done_note`), the fix auto-archives (`archived: true`), hiding from the active map while remaining searchable via `devmap history`.
+   (Never leave finished fixes in `approved`/`in_progress`, and never set `done` yourself unless the user confirmed it.)
+4. Run `devmap sync && devmap check`.
+5. Once the user sets `done` (with optional `done_note`), the fix auto-archives (`archived: true`), hiding from the active map while remaining searchable via `devmap history`.

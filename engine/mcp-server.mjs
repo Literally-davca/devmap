@@ -270,7 +270,7 @@ function handleMessage(msg) {
       result: {
         protocolVersion: params?.protocolVersion || '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'devmap', version: '0.4.2' }
+        serverInfo: { name: 'devmap', version: '0.4.3' }
       }
     });
     return;

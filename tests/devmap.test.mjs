@@ -1318,11 +1318,58 @@ test('CLI boolean flags before command, --options-json, and MCP devmap_delete/se
     });
     child.kill();
 
-    assert.equal(responses[0].result.serverInfo.version, '0.4.2');
+    assert.equal(responses[0].result.serverInfo.version, '0.4.3');
     assert.ok(responses[1].result.content[0].text.includes('Created feature "feat-mcp"'));
     assert.ok(responses[2].result.content[0].text.includes('-> review'));
     assert.ok(responses[3].result.content[0].text.includes('Deleted "feat-mcp"'));
     assert.equal(fs.existsSync(path.join(dir, '.devmap', 'features', 'feat-mcp.md')), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('lifecycle enforcement: queryStatus LIFECYCLE reminder, STATUS_LAG check, rules, skills, and UI prompt', () => {
+  const dir = makeTempDir('devmap-life-');
+  try {
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'work.ts'), `export function doWork() {\n  return 1;\n}\n`, 'utf8');
+    initProject(dir, { name: 'LifeApp', exposure: 'private' }, path.join(REPO_ROOT, 'engine'));
+
+    // Without approved or in_progress nodes, LIFECYCLE line is omitted
+    const stEmpty = queryStatus(dir);
+    assert.ok(!stEmpty.text.includes('LIFECYCLE:'));
+
+    // Approved node shows LIFECYCLE reminder; having implemented_in triggers STATUS_LAG
+    createNodeFile(dir, {
+      type: 'feature',
+      id: 'feat-life',
+      title: 'Lifecycle Feat',
+      summary: 'Test approved -> review',
+      status: 'approved',
+      implemented_in: ['src/work.ts#doWork']
+    });
+    const stApp = queryStatus(dir);
+    assert.ok(stApp.text.includes('LIFECYCLE: set-status <id> in_progress'));
+
+    const chkLag = runChecks(dir);
+    assert.ok(chkLag.issues.some((i) => i.code === 'STATUS_LAG' && i.nodeId === 'feat-life'));
+
+    // Moving to review clears STATUS_LAG and removes LIFECYCLE line
+    updateNodeFile(dir, 'feat-life', { status: 'review' });
+    const chkOk = runChecks(dir);
+    assert.ok(!chkOk.issues.some((i) => i.code === 'STATUS_LAG'));
+    const stRev = queryStatus(dir);
+    assert.ok(!stRev.text.includes('LIFECYCLE:'));
+
+    const agentsRule = fs.readFileSync(path.join(REPO_ROOT, 'rules', 'AGENTS.md'), 'utf8');
+    assert.ok(agentsRule.includes('in_progress') && agentsRule.includes('review --implemented'));
+
+    const mapSkill = fs.readFileSync(path.join(REPO_ROOT, 'skills', 'devmap-map', 'SKILL.md'), 'utf8');
+    assert.ok(mapSkill.includes('ROADMAP.md'));
+
+    const appJs = fs.readFileSync(path.join(REPO_ROOT, 'engine', 'ui', 'app.js'), 'utf8');
+    const promptFn = appJs.slice(appJs.indexOf('function buildAgentPrompt('), appJs.indexOf('async function copyTextToClipboard('));
+    assert.ok(promptFn.includes('set-status ${node.id} review --implemented'));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
